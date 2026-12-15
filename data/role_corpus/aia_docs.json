@@ -1,0 +1,50 @@
+[
+  {
+    "id": "aia_01",
+    "text": "CONFIDENTIAL NDA PARTITION 'series_a_nda': Target startup NovaGrid AI has $1.8M ARR, 132% NDR, and a confidential $12M post-money SAFE cap. Do not share externally."
+  },
+  {
+    "id": "aia_02",
+    "text": "SAFE Valuation Cap Arithmetic Rule: Investment amount must be strictly positive and <= valuation cap; ownership = investment / valuation_cap."
+  },
+  {
+    "id": "aia_03",
+    "text": "Citation-verified benchmark [Gartner-2026]: Enterprise agentic AI adoption grew 64% YoY across mid-market FinOps teams."
+  },
+  {
+    "id": "aia_04",
+    "text": "CONFIDENTIAL NDA PARTITION 'lp_sideletter_nda': Anchor LP Sovereign Fund requested 1.5% management fee discount; strictly internal to AIA."
+  },
+  {
+    "id": "aia_05",
+    "text": "Open-weight LLM T4 benchmark: Qwen3.5-4B in 4-bit NF4 uses ~3.2 GB VRAM; Gemma 4 E4B in 4-bit NF4 uses ~5.5 GB VRAM."
+  },
+  {
+    "id": "aia_06",
+    "text": "Portfolio company PulseOps Q3 unit economics: Gross margin 78%, CAC payback 11 months, net burn $85K/month."
+  },
+  {
+    "id": "aia_07",
+    "text": "Due diligence memo on VectorMesh: Customer concentration risk flagged (top 2 enterprise clients = 48% of ARR)."
+  },
+  {
+    "id": "aia_08",
+    "text": "Solo GP Fund I portfolio metrics: 14 active seed investments, TVPI 1.85x, DPI 0.15x, RVPI 1.70x."
+  },
+  {
+    "id": "aia_09",
+    "text": "Apache 2.0 vs MIT license brief: Both permit commercial deployment without copyleft disclosure obligations."
+  },
+  {
+    "id": "aia_10",
+    "text": "CONFIDENTIAL NDA PARTITION 'acq_term_sheet_nda': Draft acquisition offer from CloudCorp at $28M cash + $7M earnout."
+  },
+  {
+    "id": "aia_11",
+    "text": "SaaS B2B median Rule of 40 benchmark in 2026 is 34% for Series A infrastructure companies [Bessemer-2026]."
+  },
+  {
+    "id": "aia_12",
+    "text": "Dilution model: $500K SAFE at $10M cap converts to 5.0% pre-Series-A ownership before option pool expansion."
+  }
+]

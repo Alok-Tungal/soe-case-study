@@ -1,0 +1,50 @@
+[
+  {
+    "id": "oa_01",
+    "text": "Company Finance Policy V1: Maximum auto-approval limit is $500 USD (oa:maxAutoApproveUSD = 500). Any invoice above $500 requires explicit human CFO approval."
+  },
+  {
+    "id": "oa_02",
+    "text": "Travel Budget Pool 'travel': Hard cap of $500 USD per domestic trip including any airline reschedule fees."
+  },
+  {
+    "id": "oa_03",
+    "text": "Q4 AWS Cloud Infrastructure invoice #INV-8821 for $420 USD verified against R&D cost center."
+  },
+  {
+    "id": "oa_04",
+    "text": "Coworking office lease invoice #INV-8840 for $1,250 USD pending founder human sign-off."
+  },
+  {
+    "id": "oa_05",
+    "text": "SOC2 Type II compliance ledger: All vendor payouts require verified tax ID and dual approval above $500."
+  },
+  {
+    "id": "oa_06",
+    "text": "Contractor invoice #INV-8899 for $480 USD for frontend QA sprint; within auto-approval threshold."
+  },
+  {
+    "id": "oa_07",
+    "text": "Quarterly software license pool 'saas_pool': Cap $1,000 USD; current spend $720 USD."
+  },
+  {
+    "id": "oa_08",
+    "text": "Company payroll ledger: 6 full-time engineers, monthly burn $42,000 USD, runway 18 months."
+  },
+  {
+    "id": "oa_09",
+    "text": "Solo GP Fund I Admin Policy: Fund audit and legal reimbursements above $500 require GP sign-off."
+  },
+  {
+    "id": "oa_10",
+    "text": "Vendor NDA and procurement compliance archive for Q4 2026 external data providers."
+  },
+  {
+    "id": "oa_11",
+    "text": "Travel claim #TRV-304 for $310 USD (Delhi founder summit hotel) approved automatically."
+  },
+  {
+    "id": "oa_12",
+    "text": "Corporate card reconciliation due on the 28th of every month; receipts mandatory above $50."
+  }
+]
