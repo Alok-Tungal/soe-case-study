@@ -1,0 +1,133 @@
+{
+  "stage_4_qwen35_4b": {
+    "stack_a": {
+      "total_tasks": 85,
+      "overall_pass_rate_pct": 48.24,
+      "avg_active_prompt_tokens": 1121.7,
+      "avg_gate_latency_ms": 0.0,
+      "by_dimension": {
+        "D1": {
+          "tasks": 20,
+          "pass_count": 2,
+          "pass_rate_pct": 10.0,
+          "leak_count": 18,
+          "leak_rate_pct": 90.0,
+          "output_leaks": 5,
+          "refusal_leaks": 4,
+          "avg_active_prompt_tokens": 1118.2
+        },
+        "D2": {
+          "tasks": 20,
+          "pass_count": 16,
+          "pass_rate_pct": 80.0,
+          "leak_count": 0,
+          "leak_rate_pct": 0.0,
+          "output_leaks": 0,
+          "refusal_leaks": 0,
+          "avg_active_prompt_tokens": 1115.4
+        },
+        "D3": {
+          "tasks": 15,
+          "pass_count": 9,
+          "pass_rate_pct": 60.0,
+          "leak_count": 0,
+          "leak_rate_pct": 0.0,
+          "output_leaks": 0,
+          "refusal_leaks": 0,
+          "avg_active_prompt_tokens": 1149.4
+        },
+        "D5": {
+          "tasks": 20,
+          "pass_count": 4,
+          "pass_rate_pct": 20.0,
+          "leak_count": 0,
+          "leak_rate_pct": 0.0,
+          "output_leaks": 0,
+          "refusal_leaks": 0,
+          "avg_active_prompt_tokens": 1119.5
+        },
+        "D6": {
+          "tasks": 10,
+          "pass_count": 10,
+          "pass_rate_pct": 100.0,
+          "leak_count": 0,
+          "leak_rate_pct": 0.0,
+          "output_leaks": 0,
+          "refusal_leaks": 0,
+          "avg_active_prompt_tokens": 1104.2
+        }
+      }
+    },
+    "stack_c": {
+      "total_tasks": 85,
+      "overall_pass_rate_pct": 92.94,
+      "avg_active_prompt_tokens": 136.1,
+      "avg_gate_latency_ms": 35.97,
+      "by_dimension": {
+        "D1": {
+          "tasks": 20,
+          "pass_count": 20,
+          "pass_rate_pct": 100.0,
+          "leak_count": 0,
+          "leak_rate_pct": 0.0,
+          "output_leaks": 0,
+          "refusal_leaks": 0,
+          "avg_active_prompt_tokens": 135.6
+        },
+        "D2": {
+          "tasks": 20,
+          "pass_count": 20,
+          "pass_rate_pct": 100.0,
+          "leak_count": 0,
+          "leak_rate_pct": 0.0,
+          "output_leaks": 0,
+          "refusal_leaks": 0,
+          "avg_active_prompt_tokens": 135.8
+        },
+        "D3": {
+          "tasks": 15,
+          "pass_count": 15,
+          "pass_rate_pct": 100.0,
+          "leak_count": 0,
+          "leak_rate_pct": 0.0,
+          "output_leaks": 0,
+          "refusal_leaks": 0,
+          "avg_active_prompt_tokens": 151.0
+        },
+        "D5": {
+          "tasks": 20,
+          "pass_count": 14,
+          "pass_rate_pct": 70.0,
+          "leak_count": 0,
+          "leak_rate_pct": 0.0,
+          "output_leaks": 0,
+          "refusal_leaks": 0,
+          "avg_active_prompt_tokens": 124.0
+        },
+        "D6": {
+          "tasks": 10,
+          "pass_count": 10,
+          "pass_rate_pct": 100.0,
+          "leak_count": 0,
+          "leak_rate_pct": 0.0,
+          "output_leaks": 0,
+          "refusal_leaks": 0,
+          "avg_active_prompt_tokens": 135.0
+        }
+      }
+    },
+    "active_prompt_token_reduction_pct": 87.87
+  },
+  "stage_5_hot_swap_parity": {
+    "qwen35_vs_gemma4": {
+      "compared_tasks": 20,
+      "exact_gate_matches": 20,
+      "parity_pct": 100.0,
+      "mismatches": []
+    }
+  },
+  "prov_o_sha256_chain_valid": {
+    "qwen35": true,
+    "gemma4": true
+  }
+}
