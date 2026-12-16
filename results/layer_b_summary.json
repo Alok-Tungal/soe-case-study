@@ -1,0 +1,26 @@
+{
+  "model_id": "Qwen/Qwen3.5-2B",
+  "target_modules": [
+    "gate_proj",
+    "up_proj",
+    "down_proj"
+  ],
+  "retention_tasks_count": 15,
+  "task5_eval_count": 8,
+  "phase1_pre_retention_pct": 80.0,
+  "phase1_final_loss": 0.0136,
+  "stack_b_flat_lora": {
+    "post_retention_pct": 0.0,
+    "forgetting_delta_pct": 80.0,
+    "task5_new_skill_pct": 100.0,
+    "final_loss": 0.0949
+  },
+  "stack_c_orthogonal_lora": {
+    "post_retention_pct": 0.0,
+    "forgetting_delta_pct": 80.0,
+    "task5_new_skill_pct": 100.0,
+    "frobenius_orthogonality_error": 2.1931034543953842e-08,
+    "wrapped_ffn_layers": 72,
+    "final_loss": 0.1024
+  }
+}
