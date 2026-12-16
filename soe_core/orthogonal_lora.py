@@ -68,8 +68,9 @@ class OrthogonalQuotientLinear(nn.Module):
         self.register_buffer("U_lock", U_lock.detach().float())
 
         # Trainable Task-5 factors in FP32 for high-precision projection stability
-        self.lora_A = nn.Parameter(torch.empty(rank, in_features, dtype=torch.float32))
-        self.lora_B = nn.Parameter(torch.zeros(out_features, rank, dtype=torch.float32))
+        dev = U_lock.device
+        self.lora_A = nn.Parameter(torch.empty(rank, in_features, dtype=torch.float32, device=dev))
+        self.lora_B = nn.Parameter(torch.zeros(out_features, rank, dtype=torch.float32, device=dev))
 
         nn.init.kaiming_uniform_(self.lora_A, a=5.0 ** 0.5)
         self.project_orthogonal_()
@@ -101,9 +102,9 @@ class OrthogonalQuotientLinear(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         base_out = self.frozen_layer(x)
-        x_fp32 = x.to(dtype=torch.float32)
+        x_fp32 = x.to(device=self.lora_A.device, dtype=torch.float32)
         delta = (x_fp32 @ self.lora_A.T) @ self.lora_B.T
-        return base_out + (delta * self.scaling).to(dtype=base_out.dtype)
+        return base_out + (delta * self.scaling).to(device=base_out.device, dtype=base_out.dtype)
 
 
 def _is_target_module(name: str, targets: Sequence[str]) -> bool:

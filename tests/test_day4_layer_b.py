@@ -69,7 +69,7 @@ def test_hook_capture_and_curriculum_builder():
 
         def forward(self, input_ids: torch.Tensor) -> torch.Tensor:
             x = input_ids.float()
-            h = torch.silu(self.gate_proj(x)) * self.up_proj(x)
+            h = torch.nn.functional.silu(self.gate_proj(x)) * self.up_proj(x)
             return self.down_proj(h)
 
     model = TinyFFNBlock()

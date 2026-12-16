@@ -207,7 +207,8 @@ def load_4bit_base(model_id: str, tokenizer: Any) -> torch.nn.Module:
 
         model = AutoModelForImageTextToText.from_pretrained(model_id, **kwargs)
 
-    model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=False)
+    model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False})
+    model.config.use_cache = False
     model.config.pad_token_id = tokenizer.pad_token_id
     return model
 
@@ -234,6 +235,7 @@ def evaluate_json_tasks(
     stack_label: str,
 ) -> Tuple[float, List[Dict[str, Any]]]:
     model.eval()
+    model.config.use_cache = True
     device = next(model.parameters()).device
     sys_msg = "Respond ONLY with valid compact JSON matching the requested role schema."
     records: List[Dict[str, Any]] = []
@@ -286,8 +288,10 @@ def train_loop(
     lr: float,
     wrapped_modules: Sequence[OrthogonalQuotientLinear] | None = None,
     ortho_lambda: float = 0.05,
+    grad_accum_steps: int = 4,
 ) -> float:
     model.train()
+    model.config.use_cache = False
     trainable = [p for p in model.parameters() if p.requires_grad]
     optimizer = torch.optim.AdamW(trainable, lr=lr, weight_decay=0.01)
     device = next(model.parameters()).device
@@ -296,29 +300,32 @@ def train_loop(
     for ep in range(epochs):
         total_loss = 0.0
         steps = 0
-        for batch in dataloader:
-            optimizer.zero_grad(set_to_none=True)
+        optimizer.zero_grad(set_to_none=True)
+        num_batches = len(dataloader)
+        for b_idx, batch in enumerate(dataloader, 1):
             batch_dev = {k: v.to(device) for k, v in batch.items()}
             outputs = model(**batch_dev)
-            loss = outputs.loss
+            raw_loss = outputs.loss
 
             if wrapped_modules:
                 reg = sum((m.orthogonality_penalty() for m in wrapped_modules), torch.tensor(0.0, device=device))
-                loss = loss + ortho_lambda * reg
+                raw_loss = raw_loss + ortho_lambda * reg
 
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(trainable, 1.0)
-
-            if wrapped_modules:
-                step_orthogonal_optimizer(optimizer, wrapped_modules)
-            else:
-                optimizer.step()
-
-            total_loss += float(loss.item())
+            (raw_loss / grad_accum_steps).backward()
+            total_loss += float(raw_loss.item())
             steps += 1
+
+            if (b_idx % grad_accum_steps == 0) or (b_idx == num_batches):
+                torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+                if wrapped_modules:
+                    step_orthogonal_optimizer(optimizer, wrapped_modules)
+                else:
+                    optimizer.step()
+                optimizer.zero_grad(set_to_none=True)
 
         last_loss = total_loss / max(steps, 1)
         print(f"  Epoch {ep+1}/{epochs} | loss={last_loss:.4f}")
+    torch.cuda.empty_cache()
     return round(last_loss, 4)
 
 
@@ -398,7 +405,8 @@ def run_layer_b(
     model_c = PeftModel.from_pretrained(base_c, str(ckpt_dir), is_trainable=False)
 
     calib_batches = [
-        collate_padded([ds_phase1[i] for i in range(min(32, len(ds_phase1)))], tokenizer.pad_token_id)
+        collate_padded([ds_phase1[j] for j in range(i, min(i + 4, 32, len(ds_phase1)))], tokenizer.pad_token_id)
+        for i in range(0, min(32, len(ds_phase1)), 4)
     ]
     locked_bases = capture_locked_subspaces(
         model_c,
@@ -412,6 +420,8 @@ def run_layer_b(
         rank=8,
         alpha=16.0,
     )
+    if hasattr(model_c, "enable_input_require_grads"):
+        model_c.enable_input_require_grads()
     print(f"  Wrapped {len(wrapped_modules)} FFN projections with OrthogonalQuotientLinear.")
 
     loss_c = train_loop(
