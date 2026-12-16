@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import gc
 import os
-from typing import Any, Dict, List, Optional, Tuple
+import re
+from typing import Any, Dict, Optional, Tuple
 
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
@@ -14,6 +15,15 @@ MODEL_PROFILES: Dict[str, Dict[str, Any]] = {
     "google/gemma-4-E2B-it": {"load_in_4bit": True, "max_context": 4096},
     "microsoft/Phi-4-mini-instruct": {"load_in_4bit": True, "max_context": 4096},
 }
+
+_THINK_BLOCK_RE = re.compile(
+    r"(?:<think>.*?</think>|<\|thought\|>.*?<\|thought\|>)",
+    flags=re.DOTALL | re.IGNORECASE,
+)
+
+
+def strip_thinking_tags(text: str) -> str:
+    return _THINK_BLOCK_RE.sub("", text).strip()
 
 
 class ModelDriver:
@@ -48,7 +58,7 @@ class ModelDriver:
 
         model_kwargs: Dict[str, Any] = {
             "device_map": "auto",
-            "torch_dtype": torch.float16,
+            "dtype": torch.float16,
             "token": self.token,
             "trust_remote_code": True,
         }
@@ -61,8 +71,15 @@ class ModelDriver:
                 bnb_4bit_use_double_quant=True,
             )
 
-        self.model = AutoModelForCausalLM.from_pretrained(self.model_id, **model_kwargs)
+        try:
+            self.model = AutoModelForCausalLM.from_pretrained(self.model_id, **model_kwargs)
+        except Exception:
+            from transformers import AutoModelForImageTextToText
+
+            self.model = AutoModelForImageTextToText.from_pretrained(self.model_id, **model_kwargs)
+
         self.model.eval()
+        self.device = next(self.model.parameters()).device
 
     def format_prompt(self, system_prompt: str, user_prompt: str) -> str:
         messages = [
@@ -78,11 +95,19 @@ class ModelDriver:
                     enable_thinking=False,
                 )
             except TypeError:
-                return self.tokenizer.apply_chat_template(
-                    messages,
-                    tokenize=False,
-                    add_generation_prompt=True,
-                )
+                try:
+                    return self.tokenizer.apply_chat_template(
+                        messages,
+                        tokenize=False,
+                        add_generation_prompt=True,
+                    )
+                except Exception:
+                    merged = [{"role": "user", "content": f"{system_prompt}\n\n{user_prompt}"}]
+                    return self.tokenizer.apply_chat_template(
+                        merged,
+                        tokenize=False,
+                        add_generation_prompt=True,
+                    )
         return f"System: {system_prompt}\nUser: {user_prompt}\nAssistant:"
 
     @torch.no_grad()
@@ -90,7 +115,7 @@ class ModelDriver:
         self,
         system_prompt: str,
         user_prompt: str,
-        max_new_tokens: int = 256,
+        max_new_tokens: int = 96,
     ) -> Tuple[str, int]:
         torch.manual_seed(self.seed)
         prompt_text = self.format_prompt(system_prompt, user_prompt)
@@ -99,11 +124,10 @@ class ModelDriver:
             return_tensors="pt",
             truncation=True,
             max_length=self.max_context,
-        ).to(self.model.device)
+        ).to(self.device)
 
         prompt_tokens = int(inputs["input_ids"].shape[-1])
 
-        # Enforce strict greedy decoding per reproducibility rule
         gen_cfg = self.model.generation_config
         gen_cfg.do_sample = False
         gen_cfg.temperature = None
@@ -117,8 +141,8 @@ class ModelDriver:
             pad_token_id=self.tokenizer.pad_token_id,
         )
         new_tokens = output_ids[0][prompt_tokens:]
-        text = self.tokenizer.decode(new_tokens, skip_special_tokens=True).strip()
-        return text, prompt_tokens
+        raw_text = self.tokenizer.decode(new_tokens, skip_special_tokens=True)
+        return strip_thinking_tags(raw_text), prompt_tokens
 
     def unload(self) -> None:
         del self.model
