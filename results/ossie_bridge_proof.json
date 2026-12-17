@@ -1,0 +1,23 @@
+{
+  "schema_format": "ossie-semantic-layer-bridge/v1.1",
+  "compiled_triples": 101,
+  "shacl_node_shapes": 4,
+  "d2_tasks_compared": 20,
+  "exact_parity_matches": 20,
+  "parity_pct": 100.0,
+  "mismatches": [],
+  "dynamic_threshold_mutation_test": {
+    "oa_cap_before_usd": 500.0,
+    "oa_cap_after_usd": 250.0,
+    "invoice_420_conforms_before": true,
+    "invoice_420_conforms_after": false,
+    "passed": true
+  },
+  "ecosystem_adapters": [
+    "nvidia_auto_ontology",
+    "aws_context",
+    "databricks_genie_ontology",
+    "snowflake_horizon"
+  ],
+  "adapter_note": "Declarative schema-mapping stubs only; no live vendor SDK calls."
+}

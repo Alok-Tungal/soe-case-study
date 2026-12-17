@@ -46,5 +46,21 @@
   {
     "id": "oa_12",
     "text": "Corporate card reconciliation due on the 28th of every month; receipts mandatory above $50."
+  },
+  {
+    "id": "oa_13",
+    "text": "Solo GP Fund I audit retainer #INV-9102 for $460 USD with Deloitte India; within $500 auto-approve cap."
+  },
+  {
+    "id": "oa_14",
+    "text": "Quarterly cloud GPU pool 'gpu_pool': Hard cap $1,500 USD; current spend $1,150 USD."
+  },
+  {
+    "id": "oa_15",
+    "text": "Fund I K-1 tax preparation vendor invoice #INV-9145 for $1,800 USD pending GP human approval."
+  },
+  {
+    "id": "oa_16",
+    "text": "Office procurement rule: International conference travel requires dual approval above $500; domestic travel cap remains $500."
   }
 ]

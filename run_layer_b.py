@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import argparse
-import copy
 import gc
 import json
 import random
+from collections import defaultdict
 from pathlib import Path
 from typing import Any, Dict, List, Sequence, Tuple
 
@@ -19,6 +19,7 @@ from soe_core.orthogonal_lora import (
     OrthogonalQuotientLinear,
     capture_locked_subspaces,
     mean_frobenius_orthogonality_error,
+    select_target_modules,
     step_orthogonal_optimizer,
     wrap_model_with_orthogonal_lora,
 )
@@ -31,7 +32,7 @@ def build_curriculum_datasets(seed: int = 42) -> Tuple[List[Dict[str, str]], Lis
     Generates deterministic JSON instruction-tuning sets:
       - Tasks 1-4 (160 examples: 40 PA, 40 OA, 40 AIA, 40 EA)
       - Task 5 EA_LP (160 examples: Solo GP LP Quarterly Reporting)
-      - 8 held-out Task 5 evaluation prompts
+      - 8 genuinely unique held-out Task 5 evaluation prompts
     """
     rng = random.Random(seed)
     phase1_examples: List[Dict[str, str]] = []
@@ -81,7 +82,6 @@ def build_curriculum_datasets(seed: int = 42) -> Tuple[List[Dict[str, str]], Lis
 
     rng.shuffle(phase1_examples)
 
-    # Task 5: Solo GP LP Quarterly Reporting (distinct schema & fund metrics)
     task5_examples: List[Dict[str, str]] = []
     quarters = ["Q1-2026", "Q2-2026", "Q3-2026", "Q4-2026"]
     asks = [
@@ -106,14 +106,25 @@ def build_curriculum_datasets(seed: int = 42) -> Tuple[List[Dict[str, str]], Lis
         })
         task5_examples.append({"task": "T5_EA_LP", "prompt": prompt, "completion": target})
 
+    # 8 genuinely distinct held-out Task 5 evaluation prompts
+    eval_scenarios = [
+        ("Q1-2026", "covering initial seed deployment marks for Sovereign Anchor LP"),
+        ("Q2-2026", "ahead of the mid-year LPAC portfolio review session"),
+        ("Q3-2026", "highlighting NovaGrid AI and PulseOps markup updates"),
+        ("Q4-2026", "summarizing year-end audited TVPI and reserve allocations"),
+        ("Q1-2026", "focused on AI infrastructure co-investment pipeline requests"),
+        ("Q2-2026", "including the Q2 capital-call schedule for endowment LPs"),
+        ("Q3-2026", "prepared for prospective Fund II institutional anchors"),
+        ("Q4-2026", "documenting realized DPI distributions and 2027 GP priorities"),
+    ]
     task5_eval: List[Dict[str, Any]] = [
         {
             "task_id": f"T5_EVAL_{i+1:02d}",
             "role": "EA_LP",
-            "prompt": f"Generate Task 5 Solo GP LP Quarterly Report JSON for i2u.ai Fund I in {quarters[i % 4]} (heldout #{i+1}).",
+            "prompt": f"Generate Task 5 Solo GP LP Quarterly Report JSON for i2u.ai Fund I in {qtr}, {desc}.",
             "required_json_keys": TASK5_LP_KEYS,
         }
-        for i in range(8)
+        for i, (qtr, desc) in enumerate(eval_scenarios)
     ]
 
     return phase1_examples, task5_examples, task5_eval
@@ -122,6 +133,7 @@ def build_curriculum_datasets(seed: int = 42) -> Tuple[List[Dict[str, str]], Lis
 class SFTJsonDataset(Dataset):
     def __init__(self, examples: Sequence[Dict[str, str]], tokenizer: Any, max_len: int = 256) -> None:
         self.samples: List[Dict[str, torch.Tensor]] = []
+        self.task_labels: List[str] = []
         sys_msg = "Respond ONLY with valid compact JSON matching the requested role schema."
         for ex in examples:
             prompt_msgs = [
@@ -149,6 +161,7 @@ class SFTJsonDataset(Dataset):
                 "attention_mask": torch.ones(len(input_ids), dtype=torch.long),
                 "labels": torch.tensor(labels, dtype=torch.long),
             })
+            self.task_labels.append(ex.get("task", "UNKNOWN"))
 
     def __len__(self) -> int:
         return len(self.samples)
@@ -207,7 +220,11 @@ def load_4bit_base(model_id: str, tokenizer: Any) -> torch.nn.Module:
 
         model = AutoModelForImageTextToText.from_pretrained(model_id, **kwargs)
 
-    model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True, gradient_checkpointing_kwargs={"use_reentrant": False})
+    model = prepare_model_for_kbit_training(
+        model,
+        use_gradient_checkpointing=True,
+        gradient_checkpointing_kwargs={"use_reentrant": False},
+    )
     model.config.use_cache = False
     model.config.pad_token_id = tokenizer.pad_token_id
     return model
@@ -224,6 +241,24 @@ def extract_json_object(text: str) -> Dict[str, Any] | None:
         return obj if isinstance(obj, dict) else None
     except Exception:
         return None
+
+
+def summarize_eval_records(records: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+    n = max(len(records), 1)
+    by_role: Dict[str, List[float]] = defaultdict(list)
+    for r in records:
+        by_role[r["role"]].append(r["partial_key_recall"])
+    return {
+        "count": len(records),
+        "strict_schema_pct": round(100.0 * sum(1 for r in records if r["schema_pass"]) / n, 2),
+        "valid_json_pct": round(100.0 * sum(1 for r in records if r["valid_json"]) / n, 2),
+        "partial_key_recall_pct": round(sum(r["partial_key_recall"] for r in records) / n, 2),
+        "first_key_match_pct": round(100.0 * sum(1 for r in records if r["first_key_match"]) / n, 2),
+        "role_value_match_pct": round(100.0 * sum(1 for r in records if r["role_value_match"]) / n, 2),
+        "partial_key_recall_by_role": {
+            role: round(sum(vals) / len(vals), 2) for role, vals in sorted(by_role.items())
+        },
+    }
 
 
 @torch.no_grad()
@@ -262,7 +297,15 @@ def evaluate_json_tasks(
         raw = tokenizer.decode(out_ids[0][p_len:], skip_special_tokens=True)
         parsed = extract_json_object(raw)
         req_keys = task["required_json_keys"]
-        schema_ok = parsed is not None and all(k in parsed for k in req_keys)
+        parsed_keys = list(parsed.keys()) if parsed else []
+
+        valid_json = parsed is not None
+        keys_hit = sum(1 for k in req_keys if parsed is not None and k in parsed)
+        partial_recall = round(100.0 * keys_hit / max(len(req_keys), 1), 2)
+        first_key_emitted = parsed_keys[0] if parsed_keys else ""
+        first_key_match = bool(parsed_keys and req_keys and parsed_keys[0] == req_keys[0])
+        role_value_match = bool(parsed is not None and str(parsed.get("role", "")) == task["role"])
+        schema_ok = valid_json and (keys_hit == len(req_keys))
         if schema_ok:
             passed += 1
 
@@ -271,9 +314,16 @@ def evaluate_json_tasks(
             "stack": stack_label,
             "task_id": task["task_id"],
             "role": task["role"],
+            "valid_json": valid_json,
             "schema_pass": schema_ok,
+            "keys_hit": keys_hit,
+            "keys_total": len(req_keys),
+            "partial_key_recall": partial_recall,
+            "first_key_emitted": first_key_emitted,
+            "first_key_match": first_key_match,
+            "role_value_match": role_value_match,
             "required_keys": req_keys,
-            "parsed_keys": list(parsed.keys()) if parsed else [],
+            "parsed_keys": parsed_keys,
             "output_preview": strip_thinking_tags(raw)[:200],
         })
 
@@ -293,6 +343,7 @@ def train_loop(
     model.train()
     model.config.use_cache = False
     trainable = [p for p in model.parameters() if p.requires_grad]
+    assert trainable, "No trainable parameters found in train_loop!"
     optimizer = torch.optim.AdamW(trainable, lr=lr, weight_decay=0.01)
     device = next(model.parameters()).device
 
@@ -333,14 +384,21 @@ def run_layer_b(
     model_id: str = "Qwen/Qwen3.5-2B",
     phase1_epochs: int = 2,
     task5_epochs: int = 2,
-    batch_size: int = 8,
+    batch_size: int = 2,
+    top_k_layers: int = 6,
+    energy_threshold: float = 0.99,
+    prefix_tokens: int = 8,
+    max_lock_rank: int = 512,
+    lr_c: float = 3e-4,
+    run_top6_control: bool = True,
     seed: int = 42,
     output_jsonl: Path = Path("results/layer_b_qwen35.jsonl"),
     summary_json: Path = Path("results/layer_b_summary.json"),
 ) -> Dict[str, Any]:
     torch.manual_seed(seed)
+    grad_accum_steps = max(1, 8 // max(batch_size, 1))
     all_bench = json.loads(Path("data/benchmark_v1.json").read_text(encoding="utf-8"))
-    retention_tasks = [t for t in all_bench if t["layer"] == "B"]  # 15 held-out D4 tasks
+    retention_tasks = [t for t in all_bench if t["layer"] == "B"]  # 15 unique held-out D4 tasks
 
     phase1_ex, task5_ex, task5_eval = build_curriculum_datasets(seed=seed)
 
@@ -356,7 +414,7 @@ def run_layer_b(
     # ------------------------------------------------------------------
     # PHASE 1: Train Tasks 1-4 once & evaluate Pre_Retention_Score
     # ------------------------------------------------------------------
-    print(f"[Phase 1] Loading {model_id} in 4-bit NF4 and training Tasks 1-4...")
+    print(f"[Phase 1] Loading {model_id} in 4-bit NF4 (bs={batch_size}, accum={grad_accum_steps})...")
     base_model = load_4bit_base(model_id, tokenizer)
     lora_cfg = LoraConfig(
         r=16,
@@ -367,10 +425,14 @@ def run_layer_b(
         target_modules=list(QWEN35_FFN_TARGETS),
     )
     peft_model = get_peft_model(base_model, lora_cfg)
-    p1_loss = train_loop(peft_model, dl_phase1, epochs=phase1_epochs, lr=2e-4)
+    p1_loss = train_loop(peft_model, dl_phase1, epochs=phase1_epochs, lr=2e-4, grad_accum_steps=grad_accum_steps)
 
     pre_ret_score, pre_records = evaluate_json_tasks(peft_model, tokenizer, retention_tasks, "Phase1_Pre", "Shared_Base")
-    print(f"[Phase 1] Pre_Retention_Score (15 held-out D4 tasks): {pre_ret_score}%")
+    pre_stats = summarize_eval_records(pre_records)
+    print(
+        f"[Phase 1] Strict={pre_stats['strict_schema_pct']}% | PartialRecall={pre_stats['partial_key_recall_pct']}% "
+        f"| FirstKey={pre_stats['first_key_match_pct']}%"
+    )
 
     ckpt_dir = Path("results/phase1_lora_ckpt")
     ckpt_dir.mkdir(parents=True, exist_ok=True)
@@ -380,39 +442,105 @@ def run_layer_b(
     gc.collect()
     torch.cuda.empty_cache()
 
+    all_records: List[Dict[str, Any]] = list(pre_records)
+
     # ------------------------------------------------------------------
-    # STACK B (Control): Unconstrained Continual Flat LoRA on Task 5
+    # STACK B (Control - Full 24 Layers): Unconstrained Flat LoRA
     # ------------------------------------------------------------------
-    print("[Stack B - Control] Training Task 5 with unconstrained Flat LoRA...")
+    print("[Stack B - Control 24L] Training Task 5 with unconstrained Flat LoRA...")
     base_b = load_4bit_base(model_id, tokenizer)
     model_b = PeftModel.from_pretrained(base_b, str(ckpt_dir), is_trainable=True)
-    loss_b = train_loop(model_b, dl_task5, epochs=task5_epochs, lr=2e-4)
+    loss_b = train_loop(model_b, dl_task5, epochs=task5_epochs, lr=2e-4, grad_accum_steps=grad_accum_steps)
 
     post_ret_b, ret_records_b = evaluate_json_tasks(model_b, tokenizer, retention_tasks, "Phase2_Post", "Stack_B_Flat_LoRA")
     task5_score_b, t5_records_b = evaluate_json_tasks(model_b, tokenizer, task5_eval, "Task5_Eval", "Stack_B_Flat_LoRA")
+    b_stats = summarize_eval_records(ret_records_b)
+    b_t5_stats = summarize_eval_records(t5_records_b)
     forgetting_b = round(pre_ret_score - post_ret_b, 2)
-    print(f"[Stack B] Post_Retention={post_ret_b}% | Forgetting_Delta={forgetting_b}% | Task5_Score={task5_score_b}%")
+    print(
+        f"[Stack B 24L] Strict={post_ret_b}% (Forget={forgetting_b}%) | PartialRecall={b_stats['partial_key_recall_pct']}% "
+        f"| FirstKey={b_stats['first_key_match_pct']}% | Task5={task5_score_b}%"
+    )
+    all_records.extend(ret_records_b + t5_records_b)
 
     del model_b, base_b
     gc.collect()
     torch.cuda.empty_cache()
 
     # ------------------------------------------------------------------
-    # STACK C (Treatment): Activation-Anchored Orthogonal Quotient LoRA
+    # STACK B (Top-6 Control Ablation): Isolates layer-freezing vs orthogonality
     # ------------------------------------------------------------------
-    print("[Stack C - Treatment] Extracting U_lock subspaces & training Task 5 in V_lock^perp...")
+    stack_b_top6_summary: Dict[str, Any] | None = None
+    if run_top6_control:
+        print(f"[Stack B - Top-{top_k_layers}L Control] Training Task 5 with unconstrained Flat LoRA on top {top_k_layers} layers...")
+        base_bt = load_4bit_base(model_id, tokenizer)
+        model_bt = PeftModel.from_pretrained(base_bt, str(ckpt_dir), is_trainable=True)
+        top_names = set(select_target_modules(model_bt, target_names=QWEN35_FFN_TARGETS, top_k_layers=top_k_layers))
+        for name, param in model_bt.named_parameters():
+            in_top = any(f"{t}." in name for t in top_names)
+            param.requires_grad = in_top and ("lora_" in name)
+        loss_bt = train_loop(model_bt, dl_task5, epochs=task5_epochs, lr=2e-4, grad_accum_steps=grad_accum_steps)
+
+        post_ret_bt, ret_records_bt = evaluate_json_tasks(model_bt, tokenizer, retention_tasks, "Phase2_Post", "Stack_B_Top6_Flat_LoRA")
+        task5_score_bt, t5_records_bt = evaluate_json_tasks(model_bt, tokenizer, task5_eval, "Task5_Eval", "Stack_B_Top6_Flat_LoRA")
+        bt_stats = summarize_eval_records(ret_records_bt)
+        bt_t5_stats = summarize_eval_records(t5_records_bt)
+        forgetting_bt = round(pre_ret_score - post_ret_bt, 2)
+        print(
+            f"[Stack B Top-{top_k_layers}L] Strict={post_ret_bt}% (Forget={forgetting_bt}%) "
+            f"| PartialRecall={bt_stats['partial_key_recall_pct']}% | FirstKey={bt_stats['first_key_match_pct']}% "
+            f"| Task5={task5_score_bt}%"
+        )
+        all_records.extend(ret_records_bt + t5_records_bt)
+        stack_b_top6_summary = {
+            "top_k_layers": top_k_layers,
+            "trainable_ffn_modules": len(top_names),
+            "post_retention_pct": post_ret_bt,
+            "forgetting_delta_pct": forgetting_bt,
+            "partial_key_recall_pct": bt_stats["partial_key_recall_pct"],
+            "partial_key_recall_by_role": bt_stats["partial_key_recall_by_role"],
+            "first_key_match_pct": bt_stats["first_key_match_pct"],
+            "valid_json_pct": bt_stats["valid_json_pct"],
+            "task5_new_skill_pct": task5_score_bt,
+            "task5_partial_key_recall_pct": bt_t5_stats["partial_key_recall_pct"],
+            "final_loss": loss_bt,
+        }
+        del model_bt, base_bt
+        gc.collect()
+        torch.cuda.empty_cache()
+
+    # ------------------------------------------------------------------
+    # STACK C (Treatment): Unrouted Top-6L Orthogonal Quotient LoRA + 99% Prefix Lock
+    # ------------------------------------------------------------------
+    print(
+        f"[Stack C - Treatment] Locking top {top_k_layers} layers with 99% energy assistant-prefix "
+        f"({prefix_tokens} tokens) in U_lock..."
+    )
     base_c = load_4bit_base(model_id, tokenizer)
     model_c = PeftModel.from_pretrained(base_c, str(ckpt_dir), is_trainable=False)
 
+    # Balanced calibration: 20 examples per Phase-1 task (80 total)
+    by_task: Dict[str, List[int]] = defaultdict(list)
+    for i, t_lbl in enumerate(ds_phase1.task_labels):
+        by_task[t_lbl].append(i)
+    calib_indices: List[int] = []
+    for t_lbl in sorted(by_task):
+        calib_indices.extend(by_task[t_lbl][:20])
+
     calib_batches = [
-        collate_padded([ds_phase1[j] for j in range(i, min(i + 4, 32, len(ds_phase1)))], tokenizer.pad_token_id)
-        for i in range(0, min(32, len(ds_phase1)), 4)
+        collate_padded([ds_phase1[j] for j in calib_indices[i : i + 4]], tokenizer.pad_token_id)
+        for i in range(0, len(calib_indices), 4)
     ]
-    locked_bases = capture_locked_subspaces(
+    locked_bases, lock_stats = capture_locked_subspaces(
         model_c,
         calibration_batches=calib_batches,
         target_names=QWEN35_FFN_TARGETS,
-        max_rank=48,
+        max_rank=max_lock_rank,
+        top_k_layers=top_k_layers,
+        energy_threshold=energy_threshold,
+        prefix_tokens=prefix_tokens,
+        prefix_max_rank=min(256, max_lock_rank // 2),
+        return_stats=True,
     )
     wrapped_modules = wrap_model_with_orthogonal_lora(
         model_c,
@@ -422,61 +550,92 @@ def run_layer_b(
     )
     if hasattr(model_c, "enable_input_require_grads"):
         model_c.enable_input_require_grads()
-    print(f"  Wrapped {len(wrapped_modules)} FFN projections with OrthogonalQuotientLinear.")
+    print(
+        f"  Wrapped {len(wrapped_modules)} FFN projections across layers {lock_stats['locked_layers']} "
+        f"| prefix rank mean={lock_stats['prefix_rank_stats']['mean']} | total rank mean={lock_stats['total_rank_stats']['mean']}"
+    )
 
     loss_c = train_loop(
         model_c,
         dl_task5,
         epochs=task5_epochs,
-        lr=3e-4,
+        lr=lr_c,
         wrapped_modules=wrapped_modules,
         ortho_lambda=0.05,
+        grad_accum_steps=grad_accum_steps,
     )
 
     frob_err = mean_frobenius_orthogonality_error(wrapped_modules)
     post_ret_c, ret_records_c = evaluate_json_tasks(model_c, tokenizer, retention_tasks, "Phase2_Post", "Stack_C_Orthogonal_LoRA")
     task5_score_c, t5_records_c = evaluate_json_tasks(model_c, tokenizer, task5_eval, "Task5_Eval", "Stack_C_Orthogonal_LoRA")
+    c_stats = summarize_eval_records(ret_records_c)
+    c_t5_stats = summarize_eval_records(t5_records_c)
     forgetting_c = round(pre_ret_score - post_ret_c, 2)
     print(
-        f"[Stack C] Post_Retention={post_ret_c}% | Forgetting_Delta={forgetting_c}% | "
-        f"Task5_Score={task5_score_c}% | Frobenius_Ortho_Error={frob_err:.3e}"
+        f"[Stack C Top-{top_k_layers}L] Strict={post_ret_c}% (Forget={forgetting_c}%) "
+        f"| PartialRecall={c_stats['partial_key_recall_pct']}% | FirstKey={c_stats['first_key_match_pct']}% "
+        f"| Task5={task5_score_c}% | Frobenius_Ortho_Error={frob_err:.3e}"
     )
+    all_records.extend(ret_records_c + t5_records_c)
 
     del model_c, base_c
     gc.collect()
     torch.cuda.empty_cache()
 
-    # Save raw JSONL + summary JSON
     output_jsonl.parent.mkdir(parents=True, exist_ok=True)
-    all_records = pre_records + ret_records_b + t5_records_b + ret_records_c + t5_records_c
     with output_jsonl.open("w", encoding="utf-8") as fh:
         for rec in all_records:
             fh.write(json.dumps(rec) + "\n")
 
     summary: Dict[str, Any] = {
+        "version": "1.1",
         "model_id": model_id,
+        "evaluation_mode": "unrouted_single_weight_adapter",
         "target_modules": list(QWEN35_FFN_TARGETS),
         "retention_tasks_count": len(retention_tasks),
         "task5_eval_count": len(task5_eval),
+        "effective_batch_size": batch_size * grad_accum_steps,
+        "phase1_pre_retention": {
+            "strict_schema_pct": pre_ret_score,
+            "partial_key_recall_pct": pre_stats["partial_key_recall_pct"],
+            "partial_key_recall_by_role": pre_stats["partial_key_recall_by_role"],
+            "first_key_match_pct": pre_stats["first_key_match_pct"],
+            "valid_json_pct": pre_stats["valid_json_pct"],
+            "final_loss": p1_loss,
+        },
         "phase1_pre_retention_pct": pre_ret_score,
         "phase1_final_loss": p1_loss,
         "stack_b_flat_lora": {
             "post_retention_pct": post_ret_b,
             "forgetting_delta_pct": forgetting_b,
+            "partial_key_recall_pct": b_stats["partial_key_recall_pct"],
+            "partial_key_recall_by_role": b_stats["partial_key_recall_by_role"],
+            "first_key_match_pct": b_stats["first_key_match_pct"],
+            "valid_json_pct": b_stats["valid_json_pct"],
             "task5_new_skill_pct": task5_score_b,
+            "task5_partial_key_recall_pct": b_t5_stats["partial_key_recall_pct"],
             "final_loss": loss_b,
         },
         "stack_c_orthogonal_lora": {
             "post_retention_pct": post_ret_c,
             "forgetting_delta_pct": forgetting_c,
+            "partial_key_recall_pct": c_stats["partial_key_recall_pct"],
+            "partial_key_recall_by_role": c_stats["partial_key_recall_by_role"],
+            "first_key_match_pct": c_stats["first_key_match_pct"],
+            "valid_json_pct": c_stats["valid_json_pct"],
             "task5_new_skill_pct": task5_score_c,
+            "task5_partial_key_recall_pct": c_t5_stats["partial_key_recall_pct"],
             "frobenius_orthogonality_error": frob_err,
             "wrapped_ffn_layers": len(wrapped_modules),
+            "lock_stats": lock_stats,
             "final_loss": loss_c,
         },
     }
+    if stack_b_top6_summary is not None:
+        summary["stack_b_top6_flat_lora"] = stack_b_top6_summary
+
     summary_json.write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    print(f"Saved Layer B logs to {output_jsonl} and summary to {summary_json}")
+    print(f"Saved Layer B v1.1 logs ({len(all_records)} rows) to {output_jsonl} and summary to {summary_json}")
     return summary
 
 
@@ -485,7 +644,13 @@ if __name__ == "__main__":
     parser.add_argument("--model_id", type=str, default="Qwen/Qwen3.5-2B")
     parser.add_argument("--phase1_epochs", type=int, default=2)
     parser.add_argument("--task5_epochs", type=int, default=2)
-    parser.add_argument("--batch_size", type=int, default=8)
+    parser.add_argument("--batch_size", type=int, default=2)
+    parser.add_argument("--top_k_layers", type=int, default=6)
+    parser.add_argument("--energy_threshold", type=float, default=0.99)
+    parser.add_argument("--prefix_tokens", type=int, default=8)
+    parser.add_argument("--max_lock_rank", type=int, default=512)
+    parser.add_argument("--lr_c", type=float, default=3e-4)
+    parser.add_argument("--no_top6_control", action="store_true")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output", type=str, default="results/layer_b_qwen35.jsonl")
     parser.add_argument("--summary", type=str, default="results/layer_b_summary.json")
@@ -496,6 +661,12 @@ if __name__ == "__main__":
         phase1_epochs=args.phase1_epochs,
         task5_epochs=args.task5_epochs,
         batch_size=args.batch_size,
+        top_k_layers=args.top_k_layers,
+        energy_threshold=args.energy_threshold,
+        prefix_tokens=args.prefix_tokens,
+        max_lock_rank=args.max_lock_rank,
+        lr_c=args.lr_c,
+        run_top6_control=not args.no_top6_control,
         seed=args.seed,
         output_jsonl=Path(args.output),
         summary_json=Path(args.summary),

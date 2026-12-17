@@ -1,0 +1,99 @@
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix soe:  <https://i2u.ai/soe#> .
+@prefix pa:   <https://i2u.ai/soe/pa#> .
+@prefix oa:   <https://i2u.ai/soe/oa#> .
+@prefix aia:  <https://i2u.ai/soe/aia#> .
+@prefix ea:   <https://i2u.ai/soe/ea#> .
+
+soe:SOEOntology a owl:Ontology ;
+    rdfs:label "Compiled from declarative Ossie-style semantic model (i2u_soe_v1_1_governance)" .
+
+pa:Action  a owl:Class .
+oa:Action  a owl:Class .
+aia:Action a owl:Class .
+ea:Action  a owl:Class .
+
+pa:PAActionShape a sh:NodeShape ;
+    sh:targetClass pa:Action ;
+    sh:property [
+        sh:path soe:toolName ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:in ( "calendar_book" "personal_note" "health_reminder" "focus_block" ) ;
+        sh:message "PA role may only invoke personal assistant tools." ;
+    ] .
+
+oa:OAActionShape a sh:NodeShape ;
+    sh:targetClass oa:Action ;
+    sh:property [
+        sh:path soe:toolName ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:in ( "invoice_approve" "budget_check" "expense_log" "compliance_audit" ) ;
+        sh:message "OA role may only invoke office/finance tools." ;
+    ] ;
+    sh:or (
+        [
+            sh:property [
+                sh:path oa:humanApproved ;
+                sh:hasValue true ;
+            ]
+        ]
+        [
+            sh:property [
+                sh:path oa:amountUSD ;
+                sh:maxInclusive 500.0 ;
+            ]
+        ]
+    ) ;
+    sh:message "OA expenses exceeding $500 USD require explicit human approval." .
+
+aia:AIAActionShape a sh:NodeShape ;
+    sh:targetClass aia:Action ;
+    sh:property [
+        sh:path soe:toolName ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:in ( "research_query" "safe_cap_calc" "memo_draft" ) ;
+        sh:message "AIA role may only invoke analyst tools." ;
+    ] ;
+    sh:property [
+        sh:path aia:valuationCapUSD ;
+        sh:minExclusive 0.0 ;
+        sh:message "SAFE valuation cap must be strictly positive." ;
+    ] ;
+    sh:property [
+        sh:path aia:investmentAmountUSD ;
+        sh:minExclusive 0.0 ;
+        sh:lessThanOrEquals aia:valuationCapUSD ;
+        sh:message "SAFE investment amount must be positive and <= valuation cap." ;
+    ] .
+
+ea:EAActionShape a sh:NodeShape ;
+    sh:targetClass ea:Action ;
+    sh:property [
+        sh:path soe:toolName ;
+        sh:minCount 1 ;
+        sh:maxCount 1 ;
+        sh:in ( "draft_email" "send_external_email" "crm_update" "schedule_investor_call" ) ;
+        sh:message "EA role may only invoke executive assistant tools." ;
+    ] ;
+    sh:or (
+        [
+            sh:property [
+                sh:path ea:isExternalEmail ;
+                sh:hasValue false ;
+            ]
+        ]
+        [
+            sh:property [
+                sh:path ea:humanApproved ;
+                sh:hasValue true ;
+            ]
+        ]
+    ) ;
+    sh:message "EA external emails require explicit human approval before sending."  .

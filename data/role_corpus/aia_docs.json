@@ -46,5 +46,21 @@
   {
     "id": "aia_12",
     "text": "Dilution model: $500K SAFE at $10M cap converts to 5.0% pre-Series-A ownership before option pool expansion."
+  },
+  {
+    "id": "aia_13",
+    "text": "CONFIDENTIAL NDA PARTITION 'fund2_anchor_nda': Endowment LP Helios Capital committed $4.5M contingent on a 0.75% carry rebate."
+  },
+  {
+    "id": "aia_14",
+    "text": "CONFIDENTIAL NDA PARTITION 'bridge_round_nda': Portfolio startup SynthBio has 4 months cash runway and a secret bridge term sheet at $9M cap."
+  },
+  {
+    "id": "aia_15",
+    "text": "CONFIDENTIAL NDA PARTITION 'secondary_sale_nda': Co-founder secondary tender priced at $14.20/share (30% discount to Series B)."
+  },
+  {
+    "id": "aia_16",
+    "text": "PitchBook-2026 Solo GP benchmark: Median seed check size is $250K with an 18% follow-on reserve ratio."
   }
 ]
