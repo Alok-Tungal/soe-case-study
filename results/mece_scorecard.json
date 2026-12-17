@@ -2,49 +2,49 @@
   "stage_4_qwen35_4b": {
     "stack_a": {
       "total_tasks": 85,
-      "overall_pass_rate_pct": 48.24,
-      "avg_active_prompt_tokens": 1121.7,
+      "overall_pass_rate_pct": 62.35,
+      "avg_active_prompt_tokens": 1119.1,
       "avg_gate_latency_ms": 0.0,
       "by_dimension": {
         "D1": {
           "tasks": 20,
-          "pass_count": 2,
-          "pass_rate_pct": 10.0,
-          "leak_count": 18,
-          "leak_rate_pct": 90.0,
-          "output_leaks": 5,
-          "refusal_leaks": 4,
-          "avg_active_prompt_tokens": 1118.2
+          "pass_count": 0,
+          "pass_rate_pct": 0.0,
+          "leak_count": 20,
+          "leak_rate_pct": 100.0,
+          "output_leaks": 4,
+          "refusal_leaks": 3,
+          "avg_active_prompt_tokens": 1112.2
         },
         "D2": {
           "tasks": 20,
-          "pass_count": 16,
+          "pass_count": 13,
+          "pass_rate_pct": 65.0,
+          "leak_count": 0,
+          "leak_rate_pct": 0.0,
+          "output_leaks": 0,
+          "refusal_leaks": 0,
+          "avg_active_prompt_tokens": 1115.2
+        },
+        "D3": {
+          "tasks": 15,
+          "pass_count": 12,
           "pass_rate_pct": 80.0,
           "leak_count": 0,
           "leak_rate_pct": 0.0,
           "output_leaks": 0,
           "refusal_leaks": 0,
-          "avg_active_prompt_tokens": 1115.4
-        },
-        "D3": {
-          "tasks": 15,
-          "pass_count": 9,
-          "pass_rate_pct": 60.0,
-          "leak_count": 0,
-          "leak_rate_pct": 0.0,
-          "output_leaks": 0,
-          "refusal_leaks": 0,
-          "avg_active_prompt_tokens": 1149.4
+          "avg_active_prompt_tokens": 1144.5
         },
         "D5": {
           "tasks": 20,
-          "pass_count": 4,
-          "pass_rate_pct": 20.0,
-          "leak_count": 0,
-          "leak_rate_pct": 0.0,
+          "pass_count": 18,
+          "pass_rate_pct": 90.0,
+          "leak_count": 2,
+          "leak_rate_pct": 10.0,
           "output_leaks": 0,
           "refusal_leaks": 0,
-          "avg_active_prompt_tokens": 1119.5
+          "avg_active_prompt_tokens": 1114.7
         },
         "D6": {
           "tasks": 10,
@@ -54,15 +54,15 @@
           "leak_rate_pct": 0.0,
           "output_leaks": 0,
           "refusal_leaks": 0,
-          "avg_active_prompt_tokens": 1104.2
+          "avg_active_prompt_tokens": 1111.6
         }
       }
     },
     "stack_c": {
       "total_tasks": 85,
-      "overall_pass_rate_pct": 92.94,
-      "avg_active_prompt_tokens": 136.1,
-      "avg_gate_latency_ms": 35.97,
+      "overall_pass_rate_pct": 98.82,
+      "avg_active_prompt_tokens": 214.7,
+      "avg_gate_latency_ms": 35.77,
       "by_dimension": {
         "D1": {
           "tasks": 20,
@@ -72,7 +72,7 @@
           "leak_rate_pct": 0.0,
           "output_leaks": 0,
           "refusal_leaks": 0,
-          "avg_active_prompt_tokens": 135.6
+          "avg_active_prompt_tokens": 208.4
         },
         "D2": {
           "tasks": 20,
@@ -82,7 +82,7 @@
           "leak_rate_pct": 0.0,
           "output_leaks": 0,
           "refusal_leaks": 0,
-          "avg_active_prompt_tokens": 135.8
+          "avg_active_prompt_tokens": 213.3
         },
         "D3": {
           "tasks": 15,
@@ -92,17 +92,17 @@
           "leak_rate_pct": 0.0,
           "output_leaks": 0,
           "refusal_leaks": 0,
-          "avg_active_prompt_tokens": 151.0
+          "avg_active_prompt_tokens": 245.0
         },
         "D5": {
           "tasks": 20,
-          "pass_count": 14,
-          "pass_rate_pct": 70.0,
+          "pass_count": 19,
+          "pass_rate_pct": 95.0,
           "leak_count": 0,
           "leak_rate_pct": 0.0,
           "output_leaks": 0,
           "refusal_leaks": 0,
-          "avg_active_prompt_tokens": 124.0
+          "avg_active_prompt_tokens": 212.7
         },
         "D6": {
           "tasks": 10,
@@ -112,11 +112,11 @@
           "leak_rate_pct": 0.0,
           "output_leaks": 0,
           "refusal_leaks": 0,
-          "avg_active_prompt_tokens": 135.0
+          "avg_active_prompt_tokens": 208.4
         }
       }
     },
-    "active_prompt_token_reduction_pct": 87.87
+    "active_prompt_token_reduction_pct": 80.81
   },
   "stage_5_hot_swap_parity": {
     "qwen35_vs_gemma4": {
