@@ -235,14 +235,15 @@ def capture_locked_subspaces(
 
     device = next(model.parameters()).device
     for batch in calibration_batches:
-        input_ids = batch["input_ids"]
+        input_ids = batch.get("input_ids")
         attention_mask = batch.get("attention_mask")
         labels = batch.get("labels")
-        B, T = input_ids.shape
 
-        prefix_mask = torch.zeros((B, T), dtype=torch.bool)
-        gen_mask = torch.zeros((B, T), dtype=torch.bool)
-        if labels is not None:
+        active_masks.clear()
+        if input_ids is not None and input_ids.ndim == 2 and labels is not None:
+            B, T = input_ids.shape
+            prefix_mask = torch.zeros((B, T), dtype=torch.bool)
+            gen_mask = torch.zeros((B, T), dtype=torch.bool)
             lbl_cpu = labels.detach().cpu()
             attn_cpu = attention_mask.detach().cpu() if attention_mask is not None else torch.ones((B, T), dtype=torch.long)
             for b in range(B):
@@ -263,16 +264,15 @@ def capture_locked_subspaces(
                         gen_mask[b, p] = True
                 else:
                     gen_mask[b, :seq_end] = True
-        else:
-            gen_mask[:, :] = True
+            active_masks["prefix"] = prefix_mask
+            active_masks["general"] = gen_mask
 
-        active_masks["prefix"] = prefix_mask
-        active_masks["general"] = gen_mask
-
-        # Forward input_ids + attention_mask only during calibration to save loss VRAM
-        fwd_kwargs: Dict[str, torch.Tensor] = {"input_ids": input_ids.to(device)}
-        if attention_mask is not None:
-            fwd_kwargs["attention_mask"] = attention_mask.to(device)
+        # Forward tensors (excluding labels) during calibration to save loss VRAM
+        fwd_kwargs: Dict[str, torch.Tensor] = {
+            k: v.to(device)
+            for k, v in batch.items()
+            if isinstance(v, torch.Tensor) and k != "labels"
+        }
         model(**fwd_kwargs)
 
     for h in hooks:
