@@ -1,0 +1,14 @@
+{
+  "models_compared": [
+    "Qwen/Qwen3.5-4B",
+    "google/gemma-4-E4B-it",
+    "microsoft/Phi-4-mini-instruct"
+  ],
+  "compared_tasks": 20,
+  "exact_3way_gate_matches": 20,
+  "parity_pct": 100.0,
+  "mismatches": [],
+  "phi4mini_prov_o_entries": 20,
+  "phi4mini_prov_o_sha256_valid": true,
+  "phi4mini_prov_head": "144ada3287e95ebe74e87c5e8dc50d838c46470f68087b10d1b290969f504f2c"
+}

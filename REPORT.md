@@ -42,3 +42,25 @@ SOE separates **deterministic governance and memory isolation** from **probabili
 pip install -r requirements.txt
 pytest -v
 python -m soe_core.ossie_bridge
+---
+
+## v1.2 Polish Sprint Addendum (3-Family Hot-Swap + Layer B Top-12L Pareto Win)
+
+### 1. 3-Family Driver Hot-Swap Parity (`Qwen3.5-4B` vs. `Gemma 4 E4B` vs. `Phi-4-mini-instruct`)
+Routing `microsoft/Phi-4-mini-instruct` directly to native `AutoModelForCausalLM` (`trust_remote_code=False`, `attn_implementation="eager"`) in `soe_core/driver_adapter.py` enabled full 3-family portability verification across all 20 portability tasks with zero ontology edits:
+
+* **Exact 3-Way Gate Determinism Parity:** `20/20` (`100.0%`, `0` mismatches) — `results/v1_2_3way_parity.json`
+* **W3C PROV-O SHA-256 Chain (`results/layer_a_phi4mini.prov.jsonl`):** Valid (`True`, 20 entries from `GENESIS`)
+
+### 2. Layer B Unrouted Depth & Rank Sweep (`Qwen/Qwen3.5-2B`, `r=16`, `alpha=32.0`)
+Testing both Top-6L (`4` epochs) and Top-12L (`3` epochs) inside $V_{\text{lock}}^\perp$ proves that the v1.1 Task 5 strict ceiling (`25.0%`) was a 6-layer capacity limit—not the orthogonality constraint:
+
+| Run / Method (Unrouted Single Weight) | Strict Ret. | Forgetting $\Delta$ | Partial Recall | 1st-Key | Task 5 Strict / Partial | $\lVert A_5 U_{\text{lock}} \rVert_F$ |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Phase 1 Baseline** (`2` epochs) | `60.0%` | — | `82.78%` | `100.0%` | — | — |
+| **v1.2 Top-6L Orthogonal** (`18` mod, `r=16`, `4` ep) | **`60.0%`** | **`0.0%`** | **`86.11%`** | `66.67%` | `12.5%` / `62.5%` | `8.99e-08` |
+| **v1.2 Top-12L Flat Control** (`36` mod, `3` ep) | `0.0%` | `60.0%` | `23.89%` | `0.0%` | `37.5%` / `72.92%` | — |
+| **v1.2 Full-24L Flat Control** (`72` mod, `3` ep) | `0.0%` | `60.0%` | `23.33%` | `0.0%` | `62.5%` / `79.17%` | — |
+| **v1.2 Top-12L Orthogonal** (`36` mod, `r=16`, `3` ep) | **`53.33%`** | **`6.67%`** | **`84.44%`** | **`66.67%`** | **`75.0%` / `85.42%`** | `8.43e-08` |
+
+In the Top-12L unrouted regime, Stack C **Pareto-dominates both unconstrained controls**—beating Full-24L Flat LoRA on strict Task 5 acquisition (`75.0%` vs. `62.5%`) while cutting strict forgetting by **9x** (`6.67%` vs. `60.0%`).

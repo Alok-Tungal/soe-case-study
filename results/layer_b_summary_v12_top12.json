@@ -1,0 +1,113 @@
+{
+  "version": "1.1",
+  "model_id": "Qwen/Qwen3.5-2B",
+  "evaluation_mode": "unrouted_single_weight_adapter",
+  "target_modules": [
+    "gate_proj",
+    "up_proj",
+    "down_proj"
+  ],
+  "retention_tasks_count": 15,
+  "task5_eval_count": 8,
+  "effective_batch_size": 8,
+  "phase1_pre_retention": {
+    "strict_schema_pct": 60.0,
+    "partial_key_recall_pct": 82.78,
+    "partial_key_recall_by_role": {
+      "AIA": 88.89,
+      "EA": 87.5,
+      "OA": 56.25,
+      "PA": 100.0
+    },
+    "first_key_match_pct": 100.0,
+    "valid_json_pct": 100.0,
+    "final_loss": 0.0136
+  },
+  "phase1_pre_retention_pct": 60.0,
+  "phase1_final_loss": 0.0136,
+  "stack_b_flat_lora": {
+    "post_retention_pct": 0.0,
+    "forgetting_delta_pct": 60.0,
+    "partial_key_recall_pct": 23.33,
+    "partial_key_recall_by_role": {
+      "AIA": 0.0,
+      "EA": 31.25,
+      "OA": 12.5,
+      "PA": 43.75
+    },
+    "first_key_match_pct": 0.0,
+    "valid_json_pct": 100.0,
+    "task5_new_skill_pct": 62.5,
+    "task5_partial_key_recall_pct": 79.17,
+    "final_loss": 0.0632
+  },
+  "stack_c_orthogonal_lora": {
+    "post_retention_pct": 53.33,
+    "forgetting_delta_pct": 6.67,
+    "partial_key_recall_pct": 84.44,
+    "partial_key_recall_by_role": {
+      "AIA": 88.89,
+      "EA": 81.25,
+      "OA": 68.75,
+      "PA": 100.0
+    },
+    "first_key_match_pct": 66.67,
+    "valid_json_pct": 100.0,
+    "task5_new_skill_pct": 75.0,
+    "task5_partial_key_recall_pct": 85.42,
+    "frobenius_orthogonality_error": 8.432972137879031e-08,
+    "wrapped_ffn_layers": 36,
+    "ortho_rank": 16,
+    "ortho_alpha": 32.0,
+    "task5_epochs": 3,
+    "lock_stats": {
+      "top_k_layers": 12,
+      "locked_layers": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "wrapped_module_count": 36,
+      "energy_threshold": 0.99,
+      "prefix_tokens": 8,
+      "prefix_rank_stats": {
+        "min": 25,
+        "mean": 31.5,
+        "max": 39
+      },
+      "total_rank_stats": {
+        "min": 134,
+        "mean": 216.2,
+        "max": 238
+      }
+    },
+    "final_loss": 0.0766
+  },
+  "stack_b_top6_flat_lora": {
+    "top_k_layers": 12,
+    "trainable_ffn_modules": 36,
+    "post_retention_pct": 0.0,
+    "forgetting_delta_pct": 60.0,
+    "partial_key_recall_pct": 23.89,
+    "partial_key_recall_by_role": {
+      "AIA": 44.44,
+      "EA": 37.5,
+      "OA": 18.75,
+      "PA": 0.0
+    },
+    "first_key_match_pct": 0.0,
+    "valid_json_pct": 100.0,
+    "task5_new_skill_pct": 37.5,
+    "task5_partial_key_recall_pct": 72.92,
+    "final_loss": 0.0729
+  }
+}
