@@ -3,7 +3,7 @@
 **Status:** `v1.2` Audited & Approved for Public / Investor Release  
 **Organization:** `i2u.ai`  
 **Hardware:** Kaggle Dual NVIDIA T4 GPUs (`T4 x2`, 4-bit NF4 quantization)  
-**Interactive Audit Space:** [`spacesheep.dev`](https://spacesheep.dev/@aloktungal39/soe-case-study-v1-1)  
+**Interactive Audit Space:** [`spacesheep.dev`](https://spacesheep.dev/@aloktungal39/soe-case-study-v1-2)  
 **Full Audit Report:** [`REPORT.md`](./REPORT.md)
 
 ---
@@ -80,3 +80,4 @@ python score_results.py
 * `results/glass_box_audit.json` - 480-probe global-centered Glass-Box audit + 20-trial null baseline
 * `results/ossie_bridge_proof.json` & `results/compiled_ossie_shapes.ttl` - Ossie-to-SHACL compilation & 20/20 parity proof
 * `spacesheep_space/index.html` - Self-contained 5-tab interactive audit dashboard
+
