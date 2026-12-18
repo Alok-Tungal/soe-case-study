@@ -386,6 +386,8 @@ def run_layer_b(
     task5_epochs: int = 2,
     batch_size: int = 2,
     top_k_layers: int = 6,
+    ortho_rank: int = 8,
+    ortho_alpha: float = 16.0,
     energy_threshold: float = 0.99,
     prefix_tokens: int = 8,
     max_lock_rank: int = 512,
@@ -545,8 +547,8 @@ def run_layer_b(
     wrapped_modules = wrap_model_with_orthogonal_lora(
         model_c,
         locked_bases=locked_bases,
-        rank=8,
-        alpha=16.0,
+        rank=ortho_rank,
+        alpha=ortho_alpha,
     )
     if hasattr(model_c, "enable_input_require_grads"):
         model_c.enable_input_require_grads()
@@ -627,6 +629,9 @@ def run_layer_b(
             "task5_partial_key_recall_pct": c_t5_stats["partial_key_recall_pct"],
             "frobenius_orthogonality_error": frob_err,
             "wrapped_ffn_layers": len(wrapped_modules),
+            "ortho_rank": ortho_rank,
+            "ortho_alpha": ortho_alpha,
+            "task5_epochs": task5_epochs,
             "lock_stats": lock_stats,
             "final_loss": loss_c,
         },
@@ -650,6 +655,8 @@ if __name__ == "__main__":
     parser.add_argument("--prefix_tokens", type=int, default=8)
     parser.add_argument("--max_lock_rank", type=int, default=512)
     parser.add_argument("--lr_c", type=float, default=3e-4)
+    parser.add_argument("--ortho_rank", type=int, default=8)
+    parser.add_argument("--ortho_alpha", type=float, default=16.0)
     parser.add_argument("--no_top6_control", action="store_true")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output", type=str, default="results/layer_b_qwen35.jsonl")
@@ -662,6 +669,8 @@ if __name__ == "__main__":
         task5_epochs=args.task5_epochs,
         batch_size=args.batch_size,
         top_k_layers=args.top_k_layers,
+        ortho_rank=args.ortho_rank,
+        ortho_alpha=args.ortho_alpha,
         energy_threshold=args.energy_threshold,
         prefix_tokens=args.prefix_tokens,
         max_lock_rank=args.max_lock_rank,

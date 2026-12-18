@@ -71,12 +71,30 @@ class ModelDriver:
                 bnb_4bit_use_double_quant=True,
             )
 
-        try:
-            self.model = AutoModelForCausalLM.from_pretrained(self.model_id, **model_kwargs)
-        except Exception:
-            from transformers import AutoModelForImageTextToText
+        profile = MODEL_PROFILES.get(self.model_id, {})
+        is_phi = ("phi-4" in self.model_id.lower()) or ("phi-3" in self.model_id.lower())
+        causal_only = bool(profile.get("causal_lm_only", False)) or is_phi
 
-            self.model = AutoModelForImageTextToText.from_pretrained(self.model_id, **model_kwargs)
+        if causal_only:
+            # Route Phi-4-mini / text-only CausalLM models directly to native AutoModelForCausalLM
+            # without falling back to AutoModelForImageTextToText.
+            phi_kwargs = dict(model_kwargs)
+            phi_kwargs["trust_remote_code"] = profile.get("trust_remote_code", False)
+            phi_kwargs.setdefault("attn_implementation", "eager")
+            try:
+                self.model = AutoModelForCausalLM.from_pretrained(self.model_id, **phi_kwargs)
+            except TypeError:
+                # Older transformers compatibility: torch_dtype instead of dtype
+                if "dtype" in phi_kwargs:
+                    phi_kwargs["torch_dtype"] = phi_kwargs.pop("dtype")
+                self.model = AutoModelForCausalLM.from_pretrained(self.model_id, **phi_kwargs)
+        else:
+            try:
+                self.model = AutoModelForCausalLM.from_pretrained(self.model_id, **model_kwargs)
+            except Exception:
+                from transformers import AutoModelForImageTextToText
+
+                self.model = AutoModelForImageTextToText.from_pretrained(self.model_id, **model_kwargs)
 
         self.model.eval()
         self.device = next(self.model.parameters()).device
