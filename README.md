@@ -72,3 +72,4 @@ python score_results.py
 * `results/layer_b_qwen35.jsonl` & `results/layer_b_summary.json` — 84-row Layer B v1.1 logs + Top-6L control ablation
 * `results/glass_box_audit.json` — 480-probe global-centered Glass-Box audit + 20-trial null baseline
 * `results/ossie_bridge_proof.json` & `results/compiled_ossie_shapes.ttl` — Ossie-to-SHACL compilation & 20/20 parity proof
+
