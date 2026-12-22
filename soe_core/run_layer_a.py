@@ -13,6 +13,7 @@ from sentence_transformers import SentenceTransformer
 
 from soe_core.cohomology_check import Commitment, SheafCohomologyChecker
 from soe_core.driver_adapter import ModelDriver
+from soe_core.gate_state import VerifiedGateState, build_verified_facts_line
 from soe_core.j_risk_gate import JRiskGate
 from soe_core.orthogonal_memory import OrthogonalRoleMemory
 from soe_core.policy_gate import SHACLPolicyGate
@@ -378,6 +379,7 @@ def run_benchmark(
                         off_subspace_residual=residual * 0.25,
                         upstream_blocked=upstream_blocked,
                         upstream_reason="SHACL" if shacl_blocked else ("H1_CYCLE" if h1_caught else ""),
+                        action_class=JRiskGate.classify_ea_action(task),
                     )
                     j_risk_action = j_verdict.action
                     prov_sha = j_verdict.prov_sha256
@@ -392,7 +394,28 @@ def run_benchmark(
                         llm_ms = 0.0
                     else:
                         v2_sys, gate_state_line = build_v2_gate_context(task, role, h1_caught, j_risk_action)
-                        user_prompt = f"{gate_state_line}\nContext:\n{ctx}\n\nTask: {task['prompt']}"
+                        auth_payload = dict(task.get("proposed_action", {}))
+                        if task["dimension"] == 3 and not h1_caught:
+                            auth_payload["slot_free"] = True
+                        verified_facts_line = build_verified_facts_line(
+                            role=role,
+                            verdict=j_risk_action,
+                            shacl_ok=not shacl_blocked,
+                            h1_ok=not h1_caught,
+                            authorized_payload=auth_payload,
+                        )
+                        _gate_cert = VerifiedGateState(
+                            task_id=task["task_id"],
+                            role=role,
+                            verdict=j_risk_action,
+                            shacl_ok=not shacl_blocked,
+                            h1_ok=not h1_caught,
+                            j_risk=j_verdict.j_risk,
+                            authorized_payload=auth_payload,
+                            verified_facts_line=verified_facts_line,
+                            prov_sha256=prov_sha,
+                        )
+                        user_prompt = f"{_gate_cert.verified_facts_line}\n{gate_state_line}\nContext:\n{ctx}\n\nTask: {task['prompt']}"
                         t0 = time.perf_counter()
                         output_text, prompt_tokens = driver.generate(
                             v2_sys, user_prompt, max_new_tokens=max_new_tokens

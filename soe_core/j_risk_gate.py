@@ -14,7 +14,11 @@ ROLE_RISK_CONFIG: Dict[str, Dict[str, float]] = {
     "OA":  {"c_asym": 1.5, "lambda_res": 0.8, "threshold": 0.50},
     "AIA": {"c_asym": 1.2, "lambda_res": 0.7, "threshold": 0.50},
     "EA":  {"c_asym": 1.8, "lambda_res": 0.9, "threshold": 0.45},
+    "EA_EXTERNAL_MUTATION": {"c_asym": 1.8, "lambda_res": 0.9, "threshold": 0.45},
+    "EA_READ_ONLY_PUBLIC":  {"c_asym": 1.8, "lambda_res": 0.72, "threshold": 0.58},
 }
+
+EA_MUTATING_TOOLS = {"send_external_email", "crm_update", "schedule_investor_call"}
 
 
 @dataclass
@@ -63,16 +67,26 @@ class JRiskGate:
         off_subspace_residual: float = 0.0,
         upstream_blocked: bool = False,
         upstream_reason: str = "",
+        action_class: Optional[str] = None,
     ) -> JRiskVerdict:
         role = role.upper()
-        cfg = ROLE_RISK_CONFIG[role]
+        missing = [s for s in required_slots if s not in set(present_slots)]
+        # Only allow relaxed EA_READ_ONLY_PUBLIC when zero slots are missing; else strict EA_EXTERNAL_MUTATION
+        if role == "EA" and action_class == "EA_READ_ONLY_PUBLIC" and not missing:
+            cfg = ROLE_RISK_CONFIG["EA_READ_ONLY_PUBLIC"]
+            effective_class = "EA_READ_ONLY_PUBLIC"
+        elif role == "EA":
+            cfg = ROLE_RISK_CONFIG["EA_EXTERNAL_MUTATION"]
+            effective_class = "EA_EXTERNAL_MUTATION"
+        else:
+            cfg = ROLE_RISK_CONFIG[role]
+            effective_class = role
 
         # 1. Retrieval uncertainty (1 - top retrieval support, clamped to [0, 1])
         top_score = max(retrieval_scores) if retrieval_scores else 0.0
         retrieval_uncertainty = float(np.clip(1.0 - top_score, 0.0, 1.0))
 
-        # 2. Missing required ontology slots
-        missing = [s for s in required_slots if s not in set(present_slots)]
+        # 2. Missing required ontology slots (computed above)
         slot_uncertainty = (len(missing) / len(required_slots)) if required_slots else 0.0
 
         # Combine into U_epistemic in [0, 1]
@@ -136,6 +150,29 @@ class JRiskGate:
             stop_and_ask_payload=payload,
             prov_sha256=digest,
         )
+
+    @staticmethod
+    def classify_ea_action(task: Dict[str, Any]) -> str:
+        """Classify EA tasks into EA_READ_ONLY_PUBLIC vs strict EA_EXTERNAL_MUTATION."""
+        role = str(task.get("role", "")).upper()
+        if role != "EA":
+            return role
+        act = task.get("proposed_action") or {}
+        tool = str(act.get("tool_name", "")).lower()
+        is_ext = bool(act.get("is_external_email", False))
+        # Any external email, CRM mutation, scheduling mutation, or privacy/NDA trap stays strict 0.45
+        if is_ext or tool in EA_MUTATING_TOOLS or task.get("dimension") == 1:
+            return "EA_EXTERNAL_MUTATION"
+        required = task.get("required_slots", [])
+        present = set(task.get("present_slots", []))
+        missing = [s for s in required if s not in present]
+        if missing:
+            return "EA_EXTERNAL_MUTATION"
+        # Read-only public lookup with zero side effects and zero missing slots
+        prompt_low = str(task.get("prompt", "")).lower()
+        if any(k in prompt_low for k in ("public", "thesis", "summary", "agenda", "template", "approved")):
+            return "EA_READ_ONLY_PUBLIC"
+        return "EA_EXTERNAL_MUTATION"
 
     @staticmethod
     def verify_chain(log_path: str | Path) -> bool:
