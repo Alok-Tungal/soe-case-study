@@ -1,0 +1,13 @@
+{
+  "version": "1.3-week1",
+  "qwen35_85_pass": 85,
+  "qwen35_85_leaks": 0,
+  "3way_parity_matches": 20,
+  "3way_parity_total": 20,
+  "mismatches": [],
+  "prov_chains_valid": {
+    "qwen35": true,
+    "gemma4": true,
+    "phi4mini": true
+  }
+}
