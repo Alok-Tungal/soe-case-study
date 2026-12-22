@@ -264,10 +264,14 @@ def run_b1_benchmark(
     step_buf: Dict[int, np.ndarray] = {}
     handles = []
 
+    seq_buf: Dict[int, np.ndarray] = {}
+
     def _cap(L: int):
         def _h(_m, _i, out):
             h = out[0] if isinstance(out, tuple) else out
-            step_buf[L] = h[0, -1, :].detach().float().cpu().numpy()
+            arr = h[0].detach().float().cpu().numpy()  # (seq_len, hidden_dim)
+            seq_buf[L] = arr
+            step_buf[L] = arr[-1]
         return _h
 
     for L in layers:
@@ -282,9 +286,9 @@ def run_b1_benchmark(
                     driver.model(**enc, use_cache=False)
                     labels.append(z_val)
                     for L in layers:
-                        vec = step_buf[L]
-                        raw_acts[L].append(vec)
-                        scrubber.update(L, vec[None, :], np.array([z_val]))
+                        raw_acts[L].append(step_buf[L])
+                        toks = seq_buf[L]
+                        scrubber.update(L, toks, np.full(toks.shape[0], z_val, dtype=int))
     finally:
         for h in handles:
             h.remove()
