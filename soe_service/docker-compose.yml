@@ -1,0 +1,13 @@
+services:
+  soe-api:
+    build:
+      context: ..
+      dockerfile: soe_service/Dockerfile
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      - SOE_SERVICE_TOKEN=${SOE_SERVICE_TOKEN:-dev-local-token}
+      - SOE_OA_AUTO_APPROVE_CAP_USD=500.0
+    volumes:
+      - ../results:/app/results
+    restart: unless-stopped
