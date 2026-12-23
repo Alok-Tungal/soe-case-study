@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+.env.vpc
+results/service_prov_ledger.*
+
+REPORT.docx
+spacesheep_space/.spacesheep.json
