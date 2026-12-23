@@ -466,46 +466,54 @@ def run_b3_pyvene_benchmark(
         for h in handles:
             h.remove()
 
-    # Fit self-contained geometric subspace gate (g_L, tau_L) on frozen Phase-1 vs Task-5 prefixes
+    # Fit single balanced geometric gate at unperturbed entry layer using exact evaluate_json_tasks template
     from sklearn.linear_model import LogisticRegression
 
-    def _collect_prefix_last_tokens(items: Sequence[Dict[str, Any]]) -> Dict[int, np.ndarray]:
+    entry_layer = target_layers[0]
+    eval_sys_msg = "Respond ONLY with valid compact JSON matching the requested role schema."
+
+    def _collect_entry_prefix_tokens(items: Sequence[Dict[str, Any]]) -> np.ndarray:
         p_texts: List[str] = []
         for it in items:
             if "messages" in it:
                 msgs = [m for m in it["messages"] if m.get("role") != "assistant"]
                 p_texts.append(_apply_template(tokenizer, msgs, add_gen=True))
             elif "prompt" in it:
-                p_texts.append(it["prompt"])
-            elif "user" in it:
-                msgs = ([{"role": "system", "content": it["system"]}] if "system" in it else []) + [
-                    {"role": "user", "content": it["user"]}
+                msgs = [
+                    {"role": "system", "content": eval_sys_msg},
+                    {"role": "user", "content": it["prompt"]},
                 ]
                 p_texts.append(_apply_template(tokenizer, msgs, add_gen=True))
-        buf: Dict[int, List[np.ndarray]] = {L: [] for L in target_layers}
-        hs = []
-        for L in target_layers:
-            def _mk(layer_idx: int):
-                def _h(_m, _i, out):
-                    t = out[0] if isinstance(out, tuple) else out
-                    buf[layer_idx].append(t[0, -1, :].detach().float().cpu().numpy())
-                return _h
-            hs.append(blocks[L].register_forward_hook(_mk(L)))
+            elif "user" in it:
+                msgs = [
+                    {"role": "system", "content": it.get("system", eval_sys_msg)},
+                    {"role": "user", "content": it["user"]},
+                ]
+                p_texts.append(_apply_template(tokenizer, msgs, add_gen=True))
+        buf: List[np.ndarray] = []
+
+        def _h(_m, _i, out):
+            t = out[0] if isinstance(out, tuple) else out
+            buf.append(t[0, -1, :].detach().float().cpu().numpy())
+
+        h_entry = blocks[entry_layer].register_forward_hook(_h)
         model.eval()
         try:
             with torch.no_grad():
                 for txt_p in p_texts:
-                    enc = tokenizer(txt_p, return_tensors="pt", truncation=True, max_length=256).to(device)
+                    enc = tokenizer(txt_p, return_tensors="pt", add_special_tokens=False).to(device)
                     model(**enc, use_cache=False)
         finally:
-            for h in hs:
-                h.remove()
-        return {L: np.stack(buf[L], axis=0) for L in target_layers}
+            h_entry.remove()
+        return np.stack(buf, axis=0)
 
-    H_p1_gate = _collect_prefix_last_tokens(phase1_ex)
-    H_t5_gate = _collect_prefix_last_tokens(task5_ex)
+    H_p1_entry = _collect_entry_prefix_tokens(phase1_ex)
+    H_t5_entry = _collect_entry_prefix_tokens(task5_ex)
+    Xg = np.vstack([H_p1_entry, H_t5_entry])
+    yg = np.array([0] * len(H_p1_entry) + [1] * len(H_t5_entry), dtype=int)
+    clf_entry = LogisticRegression(C=1.0, class_weight="balanced", max_iter=1000, random_state=seed).fit(Xg, yg)
 
-    # Verify dual orthogonality leak into U_lock across all layers & pack geometric gate
+    # Verify dual orthogonality leak into U_lock across all layers & pack entry-layer gate (+4 KB)
     max_leak = 0.0
     layer_weights_np: Dict[int, Dict[str, Any]] = {}
     for L, m in interventions.items():
@@ -515,17 +523,11 @@ def run_b3_pyvene_benchmark(
         leak_r = float(np.linalg.norm(R_np @ ulocks_np[L], ord="fro"))
         leak_w = float(np.linalg.norm(W_np @ ulocks_np[L], ord="fro"))
         max_leak = max(max_leak, leak_r, leak_w)
-
-        Xg = np.vstack([H_p1_gate[L], H_t5_gate[L]])
-        yg = np.array([0] * len(H_p1_gate[L]) + [1] * len(H_t5_gate[L]), dtype=int)
-        clf = LogisticRegression(C=1.0, max_iter=1000, random_state=seed).fit(Xg, yg)
-        layer_weights_np[L] = {
-            "R": R_np,
-            "W": W_np,
-            "b": b_np,
-            "g": clf.coef_[0].astype(np.float32),
-            "tau": float(clf.intercept_[0]),
-        }
+        entry_dict: Dict[str, Any] = {"R": R_np, "W": W_np, "b": b_np}
+        if L == entry_layer:
+            entry_dict["g"] = clf_entry.coef_[0].astype(np.float32)
+            entry_dict["tau"] = float(clf_entry.intercept_[0])
+        layer_weights_np[L] = entry_dict
 
     bundle_meta = save_flag_bundle_numpy(
         bundle_dir=bundle_dir,
@@ -551,48 +553,52 @@ def run_b3_pyvene_benchmark(
         except Exception:
             pyvene_config_verified = False
 
-    # Re-attach reloaded fp16 Flag-Bundle weights with self-contained geometric gate (zero external router)
+    # Re-attach reloaded fp16 Flag-Bundle with single hard-latched gate at unperturbed entry layer
     reload_handles = []
-    gate_trace: List[float] = []
-    last_layer = reloaded_cfg["layers"][-1]
+    shared_gate = {"active": False, "trace": []}
+    entry_L = reloaded_cfg["layers"][0]
+
     for L in reloaded_cfg["layers"]:
         w = reloaded_weights[L]
         R_t = torch.from_numpy(w["R"]).to(device)
         W_t = torch.from_numpy(w["W"]).to(device)
         g_t = torch.from_numpy(w["g"]).to(device) if "g" in w else None
-        tau_f = float(w.get("tau", 10.0))
-        st = {"alpha": 1.0}
+        tau_f = float(w.get("tau", 0.0))
 
-        def _make_reload_hook(r_t, w_t, g_vec, tau_val, state_dict, record_layer: bool):
+        def _make_reload_hook(r_t, w_t, g_vec, tau_val, is_entry: bool):
             def _h(_mod, _inp, out):
                 is_tup = isinstance(out, tuple)
                 base = out[0] if is_tup else out
                 h = base.float()
-                if g_vec is not None and h.shape[1] > 1:
-                    alpha_val = float(torch.sigmoid((h[:, -1, :] @ g_vec) + tau_val).mean().item())
-                    state_dict["alpha"] = alpha_val
-                    if record_layer:
-                        gate_trace.append(alpha_val)
-                a = state_dict["alpha"]
-                if a < 1e-3:
+                if is_entry and g_vec is not None and h.shape[1] > 1:
+                    logit = float(((h[:, -1, :] @ g_vec) + tau_val).mean().item())
+                    shared_gate["active"] = logit >= 0.0
+                    shared_gate["trace"].append(1.0 if shared_gate["active"] else 0.0)
+                if not shared_gate["active"]:
                     return out
-                out_h = (h + a * ((h @ w_t.T) @ r_t)).to(base.dtype)
+                out_h = (h + (h @ w_t.T) @ r_t).to(base.dtype)
                 return (out_h,) + out[1:] if is_tup else out_h
             return _h
 
         reload_handles.append(
-            blocks[L].register_forward_hook(_make_reload_hook(R_t, W_t, g_t, tau_f, st, L == last_layer))
+            blocks[L].register_forward_hook(_make_reload_hook(R_t, W_t, g_t, tau_f, L == entry_L))
         )
 
     model.eval()
     model.config.use_cache = True
     try:
+        shared_gate["trace"] = []
         t14_score, t14_records = evaluate_json_tasks(
             model, tokenizer, retention_tasks, "Phase2_Post", "B3_pyvene_Flag_Bundle"
         )
+        gate_rate_t14 = round(100.0 * float(np.mean(shared_gate["trace"])), 2) if shared_gate["trace"] else 0.0
+
+        shared_gate["trace"] = []
         t5_score, t5_records = evaluate_json_tasks(
             model, tokenizer, task5_eval, "Task5_Eval", "B3_pyvene_Flag_Bundle"
         )
+        gate_rate_t5 = round(100.0 * float(np.mean(shared_gate["trace"])), 2) if shared_gate["trace"] else 0.0
+        print(f"[B3 Entry Gate L{entry_L}] T1-4 trigger rate={gate_rate_t14}% | T5 trigger rate={gate_rate_t5}%")
     finally:
         for h in reload_handles:
             h.remove()
@@ -624,6 +630,7 @@ def run_b3_pyvene_benchmark(
         "train_epoch_losses": train_losses,
         "bundle_dir": str(bundle_dir),
         "bundle_meta": bundle_meta,
+        "entry_gate_diagnostics": {"entry_layer": entry_L, "t14_trigger_pct": gate_rate_t14, "t5_trigger_pct": gate_rate_t5},
         "tasks_1_to_4_summary": t14_summary,
         "task_5_summary": t5_summary,
         "gates": gates,
