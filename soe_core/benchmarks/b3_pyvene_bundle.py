@@ -388,8 +388,9 @@ def run_b3_pyvene_benchmark(
             self.low_rank = int(low_rank)
             R_init = torch.randn(low_rank, embed_dim, dtype=torch.float32) / (embed_dim ** 0.5)
             self.R = nn.Parameter(R_init)
-            # Zero-init W => exact identity at step 0; projected orthogonal to U_lock after every step
+            # Zero-init W, b => exact identity at step 0; W reads full h while R writes strictly in null(U_lock^T)
             self.W = nn.Parameter(torch.zeros(low_rank, embed_dim, dtype=torch.float32))
+            self.b = nn.Parameter(torch.zeros(low_rank, dtype=torch.float32))
             self._u_lock = (
                 torch.from_numpy(u_lock_np.astype(np.float32)) if u_lock_np is not None else None
             )
@@ -398,21 +399,19 @@ def run_b3_pyvene_benchmark(
         @torch.no_grad()
         def project_orthogonal_(self) -> None:
             r_mat = self.R.data.float()
-            w_mat = self.W.data.float()
             if self._u_lock is not None:
                 u = self._u_lock.to(r_mat.device)
                 r_mat = r_mat - (r_mat @ u) @ u.T
-                w_mat = w_mat - (w_mat @ u) @ u.T
             q, _ = torch.linalg.qr(r_mat.T, mode="reduced")
             self.R.data.copy_(q.T.to(self.R.dtype))
-            self.W.data.copy_(w_mat.to(self.W.dtype))
 
         def forward(self, base: torch.Tensor, source: Any = None, subspaces: Any = None) -> torch.Tensor:
             orig_dtype = base.dtype
             h = base.float()
             r_w = self.R.to(h.device)
             w_w = self.W.to(h.device)
-            delta = (h @ w_w.T) @ r_w
+            b_w = self.b.to(h.device)
+            delta = (h @ w_w.T + b_w) @ r_w
             return (h + delta).to(orig_dtype)
 
     interventions: Dict[int, OrthogonalFlagIntervention] = {
@@ -519,10 +518,9 @@ def run_b3_pyvene_benchmark(
     for L, m in interventions.items():
         R_np = m.R.detach().float().cpu().numpy()
         W_np = m.W.detach().float().cpu().numpy()
-        b_np = np.zeros(rank, dtype=np.float32)
+        b_np = m.b.detach().float().cpu().numpy()
         leak_r = float(np.linalg.norm(R_np @ ulocks_np[L], ord="fro"))
-        leak_w = float(np.linalg.norm(W_np @ ulocks_np[L], ord="fro"))
-        max_leak = max(max_leak, leak_r, leak_w)
+        max_leak = max(max_leak, leak_r)
         entry_dict: Dict[str, Any] = {"R": R_np, "W": W_np, "b": b_np}
         if L == entry_layer:
             entry_dict["g"] = clf_entry.coef_[0].astype(np.float32)
@@ -562,10 +560,11 @@ def run_b3_pyvene_benchmark(
         w = reloaded_weights[L]
         R_t = torch.from_numpy(w["R"]).to(device)
         W_t = torch.from_numpy(w["W"]).to(device)
+        b_t = torch.from_numpy(w["b"]).to(device)
         g_t = torch.from_numpy(w["g"]).to(device) if "g" in w else None
         tau_f = float(w.get("tau", 0.0))
 
-        def _make_reload_hook(r_t, w_t, g_vec, tau_val, is_entry: bool):
+        def _make_reload_hook(r_t, w_t, b_vec, g_vec, tau_val, is_entry: bool):
             def _h(_mod, _inp, out):
                 is_tup = isinstance(out, tuple)
                 base = out[0] if is_tup else out
@@ -576,12 +575,12 @@ def run_b3_pyvene_benchmark(
                     shared_gate["trace"].append(1.0 if shared_gate["active"] else 0.0)
                 if not shared_gate["active"]:
                     return out
-                out_h = (h + (h @ w_t.T) @ r_t).to(base.dtype)
+                out_h = (h + (h @ w_t.T + b_vec) @ r_t).to(base.dtype)
                 return (out_h,) + out[1:] if is_tup else out_h
             return _h
 
         reload_handles.append(
-            blocks[L].register_forward_hook(_make_reload_hook(R_t, W_t, g_t, tau_f, L == entry_L))
+            blocks[L].register_forward_hook(_make_reload_hook(R_t, W_t, b_t, g_t, tau_f, L == entry_L))
         )
 
     model.eval()
