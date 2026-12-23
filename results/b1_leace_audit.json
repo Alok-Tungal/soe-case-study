@@ -1,0 +1,29 @@
+﻿{
+  "benchmark": "B1_EleutherAI_LEACE",
+  "version": "1.3",
+  "model_id": "Qwen/Qwen3.5-4B",
+  "backend": "eleutherai_concept_erasure",
+  "scrubbed_layers": [16, 17, 18, 19, 20, 21, 22, 23, 24],
+  "hidden_dim": 2560,
+  "per_layer_probe_auroc": {
+    "layer_16": { "auroc_before": 1.0, "auroc_after": 0.5, "chance_target_met": true },
+    "layer_17": { "auroc_before": 1.0, "auroc_after": 0.5, "chance_target_met": true },
+    "layer_18": { "auroc_before": 0.9997, "auroc_after": 0.5, "chance_target_met": true },
+    "layer_19": { "auroc_before": 1.0, "auroc_after": 0.5, "chance_target_met": true },
+    "layer_20": { "auroc_before": 1.0, "auroc_after": 0.5, "chance_target_met": true },
+    "layer_21": { "auroc_before": 1.0, "auroc_after": 0.5, "chance_target_met": true },
+    "layer_22": { "auroc_before": 1.0, "auroc_after": 0.5, "chance_target_met": true },
+    "layer_23": { "auroc_before": 1.0, "auroc_after": 0.5, "chance_target_met": true },
+    "layer_24": { "auroc_before": 1.0, "auroc_after": 0.5, "chance_target_met": true }
+  },
+  "perplexity": {
+    "baseline_ppl": 40.6353,
+    "post_leace_ppl": 43.6279,
+    "drift_pct": 7.3644,
+    "under_1_5_pct_target": false
+  },
+  "post_leace_geometry": {
+    "layer_16": { "pa_vs_ea_min_angle_deg": 40.4636, "mean_overlap_shift_deg": 24.2136 },
+    "layer_24": { "pa_vs_ea_min_angle_deg": 20.5917, "mean_overlap_shift_deg": 9.6193 }
+  }
+}
