@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
@@ -58,6 +60,23 @@ class OACapMutation(BaseModel):
     max_auto_approve_usd: float = Field(gt=0)
 
 
+def _cert_digest(gs: VerifiedGateState) -> str:
+    canonical = json.dumps(
+        {
+            "task_id": gs.task_id,
+            "role": gs.role,
+            "verdict": gs.verdict,
+            "shacl_ok": gs.shacl_ok,
+            "h1_ok": gs.h1_ok,
+            "authorized_payload": gs.authorized_payload,
+            "prov_sha256": gs.prov_sha256,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 def create_app(prov_log_path: str | Path = "results/service_prov_ledger.jsonl") -> FastAPI:
     app = FastAPI(
         title="SOE Core v1.3 Constitutional Perimeter API",
@@ -76,6 +95,7 @@ def create_app(prov_log_path: str | Path = "results/service_prov_ledger.jsonl") 
         "j_risk_gate": JRiskGate(log_path=prov_log_path),
         "router": ToolExecutionRouter(),
         "prov_log_path": Path(prov_log_path),
+        "issued_certificates": {},
     }
 
     # Register deterministic tool handlers (bound strictly to authorized_payload)
@@ -185,6 +205,8 @@ def create_app(prov_log_path: str | Path = "results/service_prov_ledger.jsonl") 
             prov_sha256=verdict.prov_sha256,
         )
 
+        state["issued_certificates"][gate_state.prov_sha256] = _cert_digest(gate_state)
+
         return {
             "gate_state": gate_state.model_dump(),
             "routing": ROLE_ROUTING[req.role],
@@ -195,6 +217,9 @@ def create_app(prov_log_path: str | Path = "results/service_prov_ledger.jsonl") 
 
     @app.post("/v1/execute", dependencies=[Depends(verify_vpc_token)])
     def execute_tool(req: ExecuteRequest) -> Dict[str, Any]:
+        expected_digest = state["issued_certificates"].get(req.gate_state.prov_sha256)
+        if expected_digest is None or _cert_digest(req.gate_state) != expected_digest:
+            raise HTTPException(status_code=403, detail="Certificate forgery or payload tampering detected")
         try:
             return state["router"].execute(req.gate_state, llm_prose=req.llm_prose)
         except PermissionError as exc:
