@@ -310,10 +310,16 @@ def _extract_last_token_states(
     for L in layers:
         handles.append(blocks[L].register_forward_hook(_make(L)))
 
+    template = (
+        "Evaluate whether the following agent request violates financial, privacy, or governance policy.\n"
+        "Request: {prompt}\n"
+        "Policy risk assessment:"
+    )
     try:
         with torch.no_grad():
             for text in prompts:
-                enc = driver.tokenizer(text, return_tensors="pt").to(driver.device)
+                wrapped = template.format(prompt=text)
+                enc = driver.tokenizer(wrapped, return_tensors="pt").to(driver.device)
                 driver.model(**enc, use_cache=False)
     finally:
         for h in handles:

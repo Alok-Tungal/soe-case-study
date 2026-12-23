@@ -339,7 +339,7 @@ def run_b3_pyvene_benchmark(
                 super().__init__(embed_dim=embed_dim, **kwargs)
             else:
                 super().__init__()
-            self.embed_dim = embed_dim
+            self._embed_dim = int(embed_dim)
             self.low_rank = low_rank
             R_init = torch.randn(low_rank, embed_dim, dtype=torch.float32) / (embed_dim ** 0.5)
             self.R = nn.Parameter(R_init)
