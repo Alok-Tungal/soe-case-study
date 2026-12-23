@@ -199,8 +199,8 @@ def _extract_ulock_bases(
     prompts: Sequence[str],
     layers: Sequence[int],
     energy_threshold: float = 0.99,
-    prefix_tokens: int = 8,
-    max_k: int = 256,
+    prefix_tokens: int = 64,
+    max_k: int = 512,
 ) -> Dict[int, np.ndarray]:
     """Capture last `prefix_tokens` assistant-prefix activations and build 99%-energy U_lock SVD bases."""
     import torch
@@ -246,11 +246,11 @@ def _extract_ulock_bases(
 
 def run_b3_pyvene_benchmark(
     model_id: str = "Qwen/Qwen3.5-2B",
-    phase1_epochs: int = 2,
+    phase1_epochs: int = 3,
     n_layers: int = 12,
     rank: int = 16,
     epochs: int = 3,
-    lr: float = 2e-3,
+    lr: float = 8e-4,
     batch_size: int = 2,
     seed: int = 42,
     bundle_dir: str | Path = "results/b3_flag_bundle_qwen35_2b",
@@ -338,12 +338,11 @@ def run_b3_pyvene_benchmark(
     d_model = int(model.config.hidden_size)
     device = next(model.parameters()).device
 
-    # Extract Tasks 1-4 assistant-prefix U_lock bases from the frozen Phase-1 model
+    # Extract Tasks 1-4 full-sequence U_lock bases (prefix + JSON keys) from the frozen Phase-1 model
     prefix_prompts: List[str] = []
     for item in phase1_ex:
         if "messages" in item:
-            msgs = [m for m in item["messages"] if m.get("role") != "assistant"]
-            prefix_prompts.append(_apply_template(tokenizer, msgs, add_gen=True))
+            prefix_prompts.append(_apply_template(tokenizer, item["messages"], add_gen=False))
         elif "prompt" in item:
             prefix_prompts.append(item["prompt"])
         elif "user" in item:
@@ -351,7 +350,9 @@ def run_b3_pyvene_benchmark(
             if "system" in item:
                 msgs.append({"role": "system", "content": item["system"]})
             msgs.append({"role": "user", "content": item["user"]})
-            prefix_prompts.append(_apply_template(tokenizer, msgs, add_gen=True))
+            if "assistant" in item:
+                msgs.append({"role": "assistant", "content": item["assistant"]})
+            prefix_prompts.append(_apply_template(tokenizer, msgs, add_gen="assistant" not in item))
     if not prefix_prompts:
         raise RuntimeError("Could not extract Tasks 1-4 prefix prompts for U_lock SVD")
 
@@ -567,11 +568,11 @@ def run_b3_pyvene_benchmark(
 def main() -> None:
     parser = argparse.ArgumentParser(description="SOE v1.3 Benchmark B3: pyvene Flag-Bundles")
     parser.add_argument("--model_id", type=str, default="Qwen/Qwen3.5-2B")
-    parser.add_argument("--phase1_epochs", type=int, default=2)
+    parser.add_argument("--phase1_epochs", type=int, default=3)
     parser.add_argument("--n_layers", type=int, default=12)
     parser.add_argument("--rank", type=int, default=16)
     parser.add_argument("--epochs", type=int, default=3)
-    parser.add_argument("--lr", type=float, default=2e-3)
+    parser.add_argument("--lr", type=float, default=8e-4)
     parser.add_argument("--bundle_dir", type=str, default="results/b3_flag_bundle_qwen35_2b")
     parser.add_argument("--output", type=str, default="results/b3_pyvene_audit.json")
     args = parser.parse_args()
