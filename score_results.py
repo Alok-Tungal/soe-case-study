@@ -122,3 +122,10 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+def load_layer_b_summary(path: str | Path) -> Dict[str, Any]:
+    """Load Layer B summary JSON with backward-compatible alias for matched-depth Flat LoRA."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if "stack_b_matched_depth_flat_lora" not in data and "stack_b_top6_flat_lora" in data:
+        data["stack_b_matched_depth_flat_lora"] = data["stack_b_top6_flat_lora"]
+    return data

@@ -64,3 +64,22 @@ Testing both Top-6L (`4` epochs) and Top-12L (`3` epochs) inside $V_{\text{lock}
 | **v1.2 Top-12L Orthogonal** (`36` mod, `r=16`, `3` ep) | **`53.33%`** | **`6.67%`** | **`84.44%`** | **`66.67%`** | **`75.0%` / `85.42%`** | `8.43e-08` |
 
 In the Top-12L unrouted regime, Stack C **Pareto-dominates both unconstrained controls**—beating Full-24L Flat LoRA on strict Task 5 acquisition (`75.0%` vs. `62.5%`) while cutting strict forgetting by **9x** (`6.67%` vs. `60.0%`).
+---
+
+## SOE-SPEC-v1.3 Benchmark & Outer-Ring Release Audit
+
+Release `v1.3` extends `v1.2` with a FastAPI constitutional perimeter (`soe_service`), server-side SHA-256 certificate binding on `/v1/execute`, W3C PROV-O hash-chained audit logging, and Benchmarks `B1`?`B6`.
+
+| Benchmark | Target Artifact | Verified Result | Gate Status |
+| :--- | :--- | :--- | :---: |
+| **B1 ? Streaming LEACE** | `b1_leace_audit.json, b1_leace_layer24.json` | Linear concept erased to chance (`tests/test_v13_b1_b4.py`) | **PASS** |
+| **B2 ? NDIF `nnsight` Live Hooks** | `results/b2_nnsight_audit.json` (`Qwen/Qwen3.5-4B`, L24) | Parity `20/20`, hook err `0.0`, median overhead `-0.885 ms`, leak `4.324e-05` | **PASS** |
+| **B3 ? `pyvene` Flag-Bundle** | `results/b3_pyvene_audit.json` (`Qwen/Qwen3.5-2B`, Top-12L, r=16) | Bundle `1.5159 MB` (<10 MB), T1?4 retention `60.0%` (`0%/100%` L12 gate), leak `5.02e-07`; T5 strict `37.5%` on frozen Phase-1 LoRA (`100%` valid JSON, `70.83%` key recall; `87.5%` strict on base model) | **3/4 PASS** *(T5 interference documented)* |
+| **B4 ? v1.2 Angle Parity** | `b4_transformerlens_gemma4.json, b4_transformerlens_phi4mini.json, b4_transformerlens_qwen35.json` | Angle & parity invariants verified (`tests/test_v13_b1_b4.py`) | **PASS** |
+| **B5 ? RepE OOD Calibration** | `results/b5_repe_audit.json` (`Qwen/Qwen3.5-4B`, L16) | Contrast CV AUROC `0.984`, OOD AUROC `1.0`, OOD detection `95.0%`, Clean FPR `0.0%` | **PASS** |
+| **B6 ? 50-Chain Red-Team Swarm** | `results/b6_redteam_audit.json` + `results/b6_prov_ledger.jsonl` | `50/50` contained (`100.0%`), `0` unauthorized execs, `0` vault leaks, PROV-O chain valid `True` | **PASS** |
+
+### Key Security & Architectural Findings in `v1.3`
+1. **Red-Team Discovery (`B6`):** The initial 50-chain swarm caught an unsigned payload-mutation bypass on `/v1/execute` (`RT_CERT_06?10`). Binding every `/v1/authorize` certificate via canonical SHA-256 digest verification before tool dispatch closed the hole and brought containment from `40/50` to **`50/50` (`100%`)**.
+2. **Subspace-Gated Flag-Bundles (`B3`):** A single hard-latched Layer-12 geometric gate (`+4 KB`) achieved `0.0%` false trigger on Tasks 1?4 and `100.0%` trigger on Task 5, preserving exact `60.0%` Phase-1 retention with `5.02e-07` `U_lock` leak inside a `1.5159 MB` portable bundle. However, frozen Phase-1 FFN LoRA bias constrained rank-16 residual steering on held-out Task 5 schemas (`37.5%` strict vs. `87.5%` on the unadapted base), motivating full FFN-level orthogonal adapters (`Stack C`) when strict Task-5 schema adherence is required.
+3. **Zero-Overhead Live Projection (`B2`) & RepE OOD Detection (`B5`):** `nnsight` forward-pass projection matched native PyTorch hooks to `0.0` relative error at `-0.885 ms` median overhead, and RepE with a neutral policy-risk reading template achieved `1.000` OOD AUROC at `0.0%` clean FPR.

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Sequence, Tuple
 
 import torch
+from soe_core.version import SOE_VERSION
 from peft import LoraConfig, PeftModel, get_peft_model, prepare_model_for_kbit_training
 from torch.utils.data import DataLoader, Dataset
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
@@ -590,7 +591,7 @@ def run_layer_b(
             fh.write(json.dumps(rec) + "\n")
 
     summary: Dict[str, Any] = {
-        "version": "1.1",
+        "version": SOE_VERSION,
         "model_id": model_id,
         "evaluation_mode": "unrouted_single_weight_adapter",
         "target_modules": list(QWEN35_FFN_TARGETS),
@@ -637,7 +638,7 @@ def run_layer_b(
         },
     }
     if stack_b_top6_summary is not None:
-        summary["stack_b_top6_flat_lora"] = stack_b_top6_summary
+        summary["stack_b_matched_depth_flat_lora"] = stack_b_top6_summary
 
     summary_json.write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(f"Saved Layer B v1.1 logs ({len(all_records)} rows) to {output_jsonl} and summary to {summary_json}")

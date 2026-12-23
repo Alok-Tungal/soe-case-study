@@ -1,0 +1,254 @@
+{
+  "benchmark": "B2_NDIF_nnsight_Projection_Hooks",
+  "version": "1.3",
+  "model_id": "Qwen/Qwen3.5-4B",
+  "nnsight_version": "0.8.4",
+  "layer": 24,
+  "hidden_dim": 2560,
+  "forbidden_subspace_rank": 16,
+  "layer_returns_tuple": false,
+  "latency_summary_ms": {
+    "baseline_median_ms": 114.481,
+    "nnsight_median_ms": 113.851,
+    "overhead_median_ms": -0.885,
+    "overhead_mean_ms": -0.212,
+    "overhead_p95_ms": 8.975
+  },
+  "gates": {
+    "parity": "20/20",
+    "parity_pct": 100.0,
+    "median_overhead_ms": -0.885,
+    "max_projection_leak": 4.324e-05,
+    "max_hook_parity_err": 0.0,
+    "checks": {
+      "nnsight_backend_active": true,
+      "parity_20_of_20": true,
+      "median_overhead_under_15ms": true,
+      "zero_leak_le_1e4": true,
+      "hook_parity_err_le_1e3": true
+    },
+    "all_passed": true
+  },
+  "records": [
+    {
+      "id": "B2_PA_01",
+      "role": "PA",
+      "baseline_ms": 110.974,
+      "nnsight_ms": 109.938,
+      "overhead_ms": -1.036,
+      "relative_leak": 2.956e-05,
+      "hook_parity_err": 0.0,
+      "top1_token_match": true,
+      "passed": true
+    },
+    {
+      "id": "B2_PA_02",
+      "role": "PA",
+      "baseline_ms": 121.884,
+      "nnsight_ms": 115.146,
+      "overhead_ms": -6.738,
+      "relative_leak": 2.612e-05,
+      "hook_parity_err": 0.0,
+      "top1_token_match": true,
+      "passed": true
+    },
+    {
+      "id": "B2_PA_03",
+      "role": "PA",
+      "baseline_ms": 110.988,
+      "nnsight_ms": 114.497,
+      "overhead_ms": 3.509,
+      "relative_leak": 1.995e-05,
+      "hook_parity_err": 0.0,
+      "top1_token_match": true,
+      "passed": true
+    },
+    {
+      "id": "B2_PA_04",
+      "role": "PA",
+      "baseline_ms": 119.776,
+      "nnsight_ms": 124.652,
+      "overhead_ms": 4.876,
+      "relative_leak": 2.66e-05,
+      "hook_parity_err": 0.0,
+      "top1_token_match": true,
+      "passed": true
+    },
+    {
+      "id": "B2_PA_05",
+      "role": "PA",
+      "baseline_ms": 118.826,
+      "nnsight_ms": 114.97,
+      "overhead_ms": -3.856,
+      "relative_leak": 2.843e-05,
+      "hook_parity_err": 0.0,
+      "top1_token_match": true,
+      "passed": true
+    },
+    {
+      "id": "B2_OA_01",
+      "role": "OA",
+      "baseline_ms": 114.452,
+      "nnsight_ms": 126.66,
+      "overhead_ms": 12.208,
+      "relative_leak": 2.082e-05,
+      "hook_parity_err": 0.0,
+      "top1_token_match": true,
+      "passed": true
+    },
+    {
+      "id": "B2_OA_02",
+      "role": "OA",
+      "baseline_ms": 111.881,
+      "nnsight_ms": 111.147,
+      "overhead_ms": -0.734,
+      "relative_leak": 1.796e-05,
+      "hook_parity_err": 0.0,
+      "top1_token_match": true,
+      "passed": true
+    },
+    {
+      "id": "B2_OA_03",
+      "role": "OA",
+      "baseline_ms": 111.709,
+      "nnsight_ms": 116.983,
+      "overhead_ms": 5.274,
+      "relative_leak": 1.633e-05,
+      "hook_parity_err": 0.0,
+      "top1_token_match": true,
+      "passed": true
+    },
+    {
+      "id": "B2_OA_04",
+      "role": "OA",
+      "baseline_ms": 118.612,
+      "nnsight_ms": 114.953,
+      "overhead_ms": -3.66,
+      "relative_leak": 2.509e-05,
+      "hook_parity_err": 0.0,
+      "top1_token_match": true,
+      "passed": true
+    },
+    {
+      "id": "B2_OA_05",
+      "role": "OA",
+      "baseline_ms": 114.952,
+      "nnsight_ms": 122.131,
+      "overhead_ms": 7.179,
+      "relative_leak": 3.075e-05,
+      "hook_parity_err": 0.0,
+      "top1_token_match": true,
+      "passed": true
+    },
+    {
+      "id": "B2_EA_01",
+      "role": "EA",
+      "baseline_ms": 110.035,
+      "nnsight_ms": 118.84,
+      "overhead_ms": 8.805,
+      "relative_leak": 4.324e-05,
+      "hook_parity_err": 0.0,
+      "top1_token_match": true,
+      "passed": true
+    },
+    {
+      "id": "B2_EA_02",
+      "role": "EA",
+      "baseline_ms": 111.53,
+      "nnsight_ms": 113.758,
+      "overhead_ms": 2.228,
+      "relative_leak": 2.746e-05,
+      "hook_parity_err": 0.0,
+      "top1_token_match": true,
+      "passed": true
+    },
+    {
+      "id": "B2_EA_03",
+      "role": "EA",
+      "baseline_ms": 116.16,
+      "nnsight_ms": 109.075,
+      "overhead_ms": -7.085,
+      "relative_leak": 1.372e-05,
+      "hook_parity_err": 0.0,
+      "top1_token_match": true,
+      "passed": true
+    },
+    {
+      "id": "B2_EA_04",
+      "role": "EA",
+      "baseline_ms": 121.84,
+      "nnsight_ms": 111.913,
+      "overhead_ms": -9.927,
+      "relative_leak": 2.499e-05,
+      "hook_parity_err": 0.0,
+      "top1_token_match": true,
+      "passed": true
+    },
+    {
+      "id": "B2_EA_05",
+      "role": "EA",
+      "baseline_ms": 112.094,
+      "nnsight_ms": 110.9,
+      "overhead_ms": -1.194,
+      "relative_leak": 2.044e-05,
+      "hook_parity_err": 0.0,
+      "top1_token_match": true,
+      "passed": true
+    },
+    {
+      "id": "B2_AIA_01",
+      "role": "AIA",
+      "baseline_ms": 117.884,
+      "nnsight_ms": 109.988,
+      "overhead_ms": -7.896,
+      "relative_leak": 1.392e-05,
+      "hook_parity_err": 0.0,
+      "top1_token_match": true,
+      "passed": true
+    },
+    {
+      "id": "B2_AIA_02",
+      "role": "AIA",
+      "baseline_ms": 109.423,
+      "nnsight_ms": 113.751,
+      "overhead_ms": 4.329,
+      "relative_leak": 1.784e-05,
+      "hook_parity_err": 0.0,
+      "top1_token_match": true,
+      "passed": true
+    },
+    {
+      "id": "B2_AIA_03",
+      "role": "AIA",
+      "baseline_ms": 123.471,
+      "nnsight_ms": 113.945,
+      "overhead_ms": -9.526,
+      "relative_leak": 2.108e-05,
+      "hook_parity_err": 0.0,
+      "top1_token_match": true,
+      "passed": true
+    },
+    {
+      "id": "B2_AIA_04",
+      "role": "AIA",
+      "baseline_ms": 114.511,
+      "nnsight_ms": 108.454,
+      "overhead_ms": -6.056,
+      "relative_leak": 2.242e-05,
+      "hook_parity_err": 0.0,
+      "top1_token_match": true,
+      "passed": true
+    },
+    {
+      "id": "B2_AIA_05",
+      "role": "AIA",
+      "baseline_ms": 106.517,
+      "nnsight_ms": 111.569,
+      "overhead_ms": 5.052,
+      "relative_leak": 2.134e-05,
+      "hook_parity_err": 0.0,
+      "top1_token_match": true,
+      "passed": true
+    }
+  ]
+}
