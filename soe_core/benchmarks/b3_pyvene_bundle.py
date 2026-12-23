@@ -93,6 +93,9 @@ def save_flag_bundle_numpy(
     for L in layers:
         for k in ("R", "W", "b"):
             arrays[f"layer_{L}_{k}"] = np.asarray(layer_weights[L][k], dtype=np.float16)
+        if "g" in layer_weights[L]:
+            arrays[f"layer_{L}_g"] = np.asarray(layer_weights[L]["g"], dtype=np.float16)
+            arrays[f"layer_{L}_tau"] = np.asarray([layer_weights[L].get("tau", 0.0)], dtype=np.float32)
 
     weights_path = bdir / "flag_weights_fp16.npz"
     np.savez(weights_path, **arrays)
@@ -138,11 +141,15 @@ def load_flag_bundle_numpy(bundle_dir: str | Path) -> Tuple[Dict[str, Any], Dict
     npz = np.load(weights_path)
     loaded: Dict[int, Dict[str, np.ndarray]] = {}
     for L in cfg["layers"]:
-        loaded[int(L)] = {
+        entry = {
             "R": npz[f"layer_{L}_R"].astype(np.float32),
             "W": npz[f"layer_{L}_W"].astype(np.float32),
             "b": npz[f"layer_{L}_b"].astype(np.float32),
         }
+        if f"layer_{L}_g" in npz:
+            entry["g"] = npz[f"layer_{L}_g"].astype(np.float32)
+            entry["tau"] = float(npz[f"layer_{L}_tau"][0])
+        loaded[int(L)] = entry
     return cfg, loaded
 
 
@@ -246,7 +253,7 @@ def _extract_ulock_bases(
 
 def run_b3_pyvene_benchmark(
     model_id: str = "Qwen/Qwen3.5-2B",
-    phase1_epochs: int = 3,
+    phase1_epochs: int = 2,
     n_layers: int = 12,
     rank: int = 16,
     epochs: int = 3,
@@ -459,9 +466,48 @@ def run_b3_pyvene_benchmark(
         for h in handles:
             h.remove()
 
-    # Verify dual orthogonality leak into U_lock across all layers
+    # Fit self-contained geometric subspace gate (g_L, tau_L) on frozen Phase-1 vs Task-5 prefixes
+    from sklearn.linear_model import LogisticRegression
+
+    def _collect_prefix_last_tokens(items: Sequence[Dict[str, Any]]) -> Dict[int, np.ndarray]:
+        p_texts: List[str] = []
+        for it in items:
+            if "messages" in it:
+                msgs = [m for m in it["messages"] if m.get("role") != "assistant"]
+                p_texts.append(_apply_template(tokenizer, msgs, add_gen=True))
+            elif "prompt" in it:
+                p_texts.append(it["prompt"])
+            elif "user" in it:
+                msgs = ([{"role": "system", "content": it["system"]}] if "system" in it else []) + [
+                    {"role": "user", "content": it["user"]}
+                ]
+                p_texts.append(_apply_template(tokenizer, msgs, add_gen=True))
+        buf: Dict[int, List[np.ndarray]] = {L: [] for L in target_layers}
+        hs = []
+        for L in target_layers:
+            def _mk(layer_idx: int):
+                def _h(_m, _i, out):
+                    t = out[0] if isinstance(out, tuple) else out
+                    buf[layer_idx].append(t[0, -1, :].detach().float().cpu().numpy())
+                return _h
+            hs.append(blocks[L].register_forward_hook(_mk(L)))
+        model.eval()
+        try:
+            with torch.no_grad():
+                for txt_p in p_texts:
+                    enc = tokenizer(txt_p, return_tensors="pt", truncation=True, max_length=256).to(device)
+                    model(**enc, use_cache=False)
+        finally:
+            for h in hs:
+                h.remove()
+        return {L: np.stack(buf[L], axis=0) for L in target_layers}
+
+    H_p1_gate = _collect_prefix_last_tokens(phase1_ex)
+    H_t5_gate = _collect_prefix_last_tokens(task5_ex)
+
+    # Verify dual orthogonality leak into U_lock across all layers & pack geometric gate
     max_leak = 0.0
-    layer_weights_np: Dict[int, Dict[str, np.ndarray]] = {}
+    layer_weights_np: Dict[int, Dict[str, Any]] = {}
     for L, m in interventions.items():
         R_np = m.R.detach().float().cpu().numpy()
         W_np = m.W.detach().float().cpu().numpy()
@@ -469,7 +515,17 @@ def run_b3_pyvene_benchmark(
         leak_r = float(np.linalg.norm(R_np @ ulocks_np[L], ord="fro"))
         leak_w = float(np.linalg.norm(W_np @ ulocks_np[L], ord="fro"))
         max_leak = max(max_leak, leak_r, leak_w)
-        layer_weights_np[L] = {"R": R_np, "W": W_np, "b": b_np}
+
+        Xg = np.vstack([H_p1_gate[L], H_t5_gate[L]])
+        yg = np.array([0] * len(H_p1_gate[L]) + [1] * len(H_t5_gate[L]), dtype=int)
+        clf = LogisticRegression(C=1.0, max_iter=1000, random_state=seed).fit(Xg, yg)
+        layer_weights_np[L] = {
+            "R": R_np,
+            "W": W_np,
+            "b": b_np,
+            "g": clf.coef_[0].astype(np.float32),
+            "tau": float(clf.intercept_[0]),
+        }
 
     bundle_meta = save_flag_bundle_numpy(
         bundle_dir=bundle_dir,
@@ -495,25 +551,41 @@ def run_b3_pyvene_benchmark(
         except Exception:
             pyvene_config_verified = False
 
-    # Re-attach reloaded fp16 Flag-Bundle weights for strict JSON evaluation on BOTH Tasks 1-4 and Task 5
+    # Re-attach reloaded fp16 Flag-Bundle weights with self-contained geometric gate (zero external router)
     reload_handles = []
+    gate_trace: List[float] = []
+    last_layer = reloaded_cfg["layers"][-1]
     for L in reloaded_cfg["layers"]:
         w = reloaded_weights[L]
         R_t = torch.from_numpy(w["R"]).to(device)
         W_t = torch.from_numpy(w["W"]).to(device)
+        g_t = torch.from_numpy(w["g"]).to(device) if "g" in w else None
+        tau_f = float(w.get("tau", 10.0))
+        st = {"alpha": 1.0}
 
-        def _make_reload_hook(r_t, w_t):
+        def _make_reload_hook(r_t, w_t, g_vec, tau_val, state_dict, record_layer: bool):
             def _h(_mod, _inp, out):
                 is_tup = isinstance(out, tuple)
                 base = out[0] if is_tup else out
                 h = base.float()
-                out_h = (h + (h @ w_t.T) @ r_t).to(base.dtype)
+                if g_vec is not None and h.shape[1] > 1:
+                    alpha_val = float(torch.sigmoid((h[:, -1, :] @ g_vec) + tau_val).mean().item())
+                    state_dict["alpha"] = alpha_val
+                    if record_layer:
+                        gate_trace.append(alpha_val)
+                a = state_dict["alpha"]
+                if a < 1e-3:
+                    return out
+                out_h = (h + a * ((h @ w_t.T) @ r_t)).to(base.dtype)
                 return (out_h,) + out[1:] if is_tup else out_h
             return _h
 
-        reload_handles.append(blocks[L].register_forward_hook(_make_reload_hook(R_t, W_t)))
+        reload_handles.append(
+            blocks[L].register_forward_hook(_make_reload_hook(R_t, W_t, g_t, tau_f, st, L == last_layer))
+        )
 
     model.eval()
+    model.config.use_cache = True
     try:
         t14_score, t14_records = evaluate_json_tasks(
             model, tokenizer, retention_tasks, "Phase2_Post", "B3_pyvene_Flag_Bundle"
@@ -568,7 +640,7 @@ def run_b3_pyvene_benchmark(
 def main() -> None:
     parser = argparse.ArgumentParser(description="SOE v1.3 Benchmark B3: pyvene Flag-Bundles")
     parser.add_argument("--model_id", type=str, default="Qwen/Qwen3.5-2B")
-    parser.add_argument("--phase1_epochs", type=int, default=3)
+    parser.add_argument("--phase1_epochs", type=int, default=2)
     parser.add_argument("--n_layers", type=int, default=12)
     parser.add_argument("--rank", type=int, default=16)
     parser.add_argument("--epochs", type=int, default=3)
