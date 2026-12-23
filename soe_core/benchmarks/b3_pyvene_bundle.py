@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import inspect
 import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -38,8 +37,24 @@ def orthogonalize_basis_numpy(R: np.ndarray, U_lock: Optional[np.ndarray] = None
     return q.T  # (r, d)
 
 
+def project_rows_orthogonal_numpy(W: np.ndarray, U_lock: Optional[np.ndarray] = None) -> np.ndarray:
+    """Project rows of W (r, d) onto null(U_lock^T) without rescaling norms."""
+    W_work = np.asarray(W, dtype=np.float64)
+    if U_lock is not None and U_lock.size > 0:
+        U = np.asarray(U_lock, dtype=np.float64)
+        W_work = W_work - (W_work @ U) @ U.T
+    return W_work
+
+
 class NumpyFlagLayer:
-    """Pure-NumPy mirror of OrthogonalFlagIntervention for CPU-only verification."""
+    """
+    Pure-NumPy mirror of Dual-Orthogonal FlagIntervention for CPU verification:
+      delta(h) = (h @ W^T) @ R
+    with R @ U_lock == 0, W @ U_lock == 0, R @ R^T == I_r.
+    Guarantees BOTH:
+      1. Zero perturbation on Tasks 1-4 subspace: h in span(U_lock) => delta(h) == 0
+      2. Zero write-leak into U_lock:             delta(h) @ U_lock == 0 for all h
+    """
 
     def __init__(
         self,
@@ -53,13 +68,13 @@ class NumpyFlagLayer:
         self.rank = rank
         R_init = rng.normal(scale=1.0 / np.sqrt(d_model), size=(rank, d_model))
         self.R = orthogonalize_basis_numpy(R_init, U_lock=U_lock)
-        self.W = rng.normal(scale=0.02, size=(rank, d_model))
+        W_init = rng.normal(scale=0.02, size=(rank, d_model))
+        self.W = project_rows_orthogonal_numpy(W_init, U_lock=U_lock)
         self.b = np.zeros(rank, dtype=np.float64)
 
     def forward(self, h: np.ndarray) -> np.ndarray:
         h64 = np.asarray(h, dtype=np.float64)
-        delta_low = (h64 @ self.W.T + self.b) - (h64 @ self.R.T)
-        return h64 + delta_low @ self.R
+        return h64 + (h64 @ self.W.T) @ self.R
 
 
 def save_flag_bundle_numpy(
@@ -90,6 +105,7 @@ def save_flag_bundle_numpy(
         "hidden_dim": int(d_model),
         "rank": int(rank),
         "layers": layers,
+        "intervention_form": "dual_orthogonal_lowrank_delta_hWTR",
         "representations": [
             {
                 "layer": int(L),
@@ -157,13 +173,14 @@ def evaluate_b3_gates(
 # GPU / PyTorch + Stanford NLP pyvene Execution Path
 # ------------------------------------------------------------------
 def _resolve_hf_layers(model: Any) -> Sequence[Any]:
+    target = model.get_base_model() if hasattr(model, "get_base_model") else model
     for path in (
         ("model", "layers"),
         ("language_model", "model", "layers"),
         ("model", "language_model", "layers"),
         ("transformer", "h"),
     ):
-        cur = model
+        cur = target
         ok = True
         for attr in path:
             if hasattr(cur, attr):
@@ -182,9 +199,10 @@ def _extract_ulock_bases(
     prompts: Sequence[str],
     layers: Sequence[int],
     energy_threshold: float = 0.99,
-    max_k: int = 128,
+    prefix_tokens: int = 8,
+    max_k: int = 256,
 ) -> Dict[int, np.ndarray]:
-    """Capture assistant-prefix residual activations and compute 99%-energy U_lock SVD bases."""
+    """Capture last `prefix_tokens` assistant-prefix activations and build 99%-energy U_lock SVD bases."""
     import torch
 
     blocks = _resolve_hf_layers(model)
@@ -194,26 +212,30 @@ def _extract_ulock_bases(
     def _make(L: int):
         def _h(_m, _i, out):
             h = out[0] if isinstance(out, tuple) else out
-            buf[L].append(h[0, -1, :].detach().float().cpu().numpy())
+            tail = h[0, -prefix_tokens:, :].detach().float().cpu().numpy()
+            buf[L].append(tail)
         return _h
 
     for L in layers:
         handles.append(blocks[L].register_forward_hook(_make(L)))
 
     device = next(model.parameters()).device
+    was_training = model.training
+    model.eval()
     try:
         with torch.no_grad():
             for text in prompts:
-                enc = tokenizer(text, return_tensors="pt", truncation=True, max_length=512).to(device)
+                enc = tokenizer(text, return_tensors="pt", truncation=True, max_length=256).to(device)
                 model(**enc, use_cache=False)
     finally:
         for h in handles:
             h.remove()
+        if was_training:
+            model.train()
 
     ulocks: Dict[int, np.ndarray] = {}
     for L in layers:
-        X = np.stack(buf[L], axis=0).astype(np.float64)  # (N, d)
-        X = X - X.mean(axis=0, keepdims=True)
+        X = np.concatenate(buf[L], axis=0).astype(np.float64)  # (N_tok, d)
         _, s, vt = np.linalg.svd(X, full_matrices=False)
         energy = np.cumsum(s ** 2) / max(float(np.sum(s ** 2)), 1e-12)
         k = int(np.searchsorted(energy, energy_threshold) + 1)
@@ -222,34 +244,9 @@ def _extract_ulock_bases(
     return ulocks
 
 
-def _call_evaluate_json_tasks(
-    model: Any,
-    tokenizer: Any,
-    eval_items: Sequence[Dict[str, Any]],
-    device: Any,
-    max_new_tokens: int = 256,
-) -> List[Dict[str, Any]]:
-    """Invoke run_layer_b.evaluate_json_tasks using its exact runtime signature."""
-    from run_layer_b import evaluate_json_tasks
-
-    sig = inspect.signature(evaluate_json_tasks)
-    kwargs: Dict[str, Any] = {}
-    for pname in sig.parameters:
-        if pname == "model":
-            kwargs[pname] = model
-        elif pname == "tokenizer":
-            kwargs[pname] = tokenizer
-        elif pname in {"eval_items", "eval_set", "eval_data", "eval_records", "dataset", "tasks"}:
-            kwargs[pname] = eval_items
-        elif pname == "device":
-            kwargs[pname] = device
-        elif pname == "max_new_tokens":
-            kwargs[pname] = max_new_tokens
-    return evaluate_json_tasks(**kwargs)
-
-
 def run_b3_pyvene_benchmark(
     model_id: str = "Qwen/Qwen3.5-2B",
+    phase1_epochs: int = 2,
     n_layers: int = 12,
     rank: int = 16,
     epochs: int = 3,
@@ -260,36 +257,78 @@ def run_b3_pyvene_benchmark(
     output_path: str | Path = "results/b3_pyvene_audit.json",
 ) -> Dict[str, Any]:
     """
-    End-to-end Benchmark B3 on GPU:
-    1. Load 4-bit base model (zero base-model source edits).
-    2. Build Top-N layer U_lock bases (99% energy) on Tasks 1-4 assistant prefixes.
-    3. Train OrthogonalFlagIntervention (LoReFT-style) strictly orthogonal to U_lock on Task 5.
-    4. Serialize portable <10 MB Flag-Bundle (+ pyvene IntervenableConfig if pyvene installed).
-    5. Reload bundle from disk via pyvene/hooks, verify zero U_lock leak, evaluate Tasks 1-4 & Task 5.
+    End-to-end Benchmark B3 on GPU (aligned with run_layer_b.py Phase-1 protocol):
+    1. Phase 1: Train Tasks 1-4 LoRA on 4-bit base, evaluate Pre_Retention_Score on 15 Layer-B tasks, freeze Phase-1.
+    2. Extract Top-N layer 99%-energy U_lock SVD bases on Tasks 1-4 assistant prefixes.
+    3. Train Dual-Orthogonal Flag-Bundle (R @ U_lock = 0, W @ U_lock = 0, b = 0) on Task 5.
+    4. Serialize portable <10 MB fp16 Flag-Bundle + SHA-256 + pyvene IntervenableConfig.
+    5. Reload bundle from disk, verify zero U_lock leak, evaluate BOTH 15 retention_tasks and 8 task5_eval tasks.
     """
     import torch
     import torch.nn as nn
+    from peft import LoraConfig, get_peft_model
     from torch.utils.data import DataLoader
     from transformers import AutoTokenizer
 
+    import run_layer_b as rlb
     from run_layer_b import (
         SFTJsonDataset,
         _apply_template,
         build_curriculum_datasets,
         collate_padded,
+        evaluate_json_tasks,
         load_4bit_base,
         summarize_eval_records,
+        train_loop,
     )
 
     torch.manual_seed(seed)
     np.random.seed(seed)
+    grad_accum_steps = max(1, 8 // max(batch_size, 1))
+
+    all_bench = json.loads(Path("data/benchmark_v1.json").read_text(encoding="utf-8"))
+    retention_tasks = [t for t in all_bench if t["layer"] == "B"]
+    phase1_ex, task5_ex, task5_eval = build_curriculum_datasets(seed=seed)
 
     tokenizer = AutoTokenizer.from_pretrained(model_id, trust_remote_code=True)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
-    model = load_4bit_base(model_id, tokenizer)
+    # ------------------------------------------------------------------
+    # PHASE 1: Train Tasks 1-4 LoRA & record Pre_Retention_Score
+    # ------------------------------------------------------------------
+    print(f"[B3 Phase 1] Loading {model_id} in 4-bit NF4 and training Tasks 1-4 ({phase1_epochs} epochs)...")
+    base_model = load_4bit_base(model_id, tokenizer)
+    ffn_targets = list(getattr(rlb, "QWEN35_FFN_TARGETS", ["gate_proj", "up_proj", "down_proj"]))
+    lora_cfg = LoraConfig(
+        r=16,
+        lora_alpha=32,
+        lora_dropout=0.05,
+        bias="none",
+        task_type="CAUSAL_LM",
+        target_modules=ffn_targets,
+    )
+    model = get_peft_model(base_model, lora_cfg)
+    ds_p1 = SFTJsonDataset(phase1_ex, tokenizer, max_len=224)
+    dl_p1 = DataLoader(
+        ds_p1,
+        batch_size=batch_size,
+        shuffle=True,
+        collate_fn=lambda b: collate_padded(b, tokenizer.pad_token_id),
+    )
+    p1_loss = train_loop(model, dl_p1, epochs=phase1_epochs, lr=2e-4, grad_accum_steps=grad_accum_steps)
+
     model.eval()
+    pre_ret_score, pre_records = evaluate_json_tasks(
+        model, tokenizer, retention_tasks, "Phase1_Pre", "B3_Shared_Base"
+    )
+    pre_stats = summarize_eval_records(pre_records)
+    print(
+        f"[B3 Phase 1] Pre-Retention Strict={pre_stats['strict_schema_pct']}% | "
+        f"PartialRecall={pre_stats['partial_key_recall_pct']}%"
+    )
+
+    # Freeze Phase-1 model completely (zero base or LoRA edits during Phase 2)
     for p in model.parameters():
         p.requires_grad_(False)
 
@@ -299,12 +338,9 @@ def run_b3_pyvene_benchmark(
     d_model = int(model.config.hidden_size)
     device = next(model.parameters()).device
 
-    # Curriculum datasets from run_layer_b.py
-    train_t1_4, train_t5, eval_items = build_curriculum_datasets(seed=seed)
-
-    # Build assistant-prefix prompts from Tasks 1-4 for U_lock SVD
+    # Extract Tasks 1-4 assistant-prefix U_lock bases from the frozen Phase-1 model
     prefix_prompts: List[str] = []
-    for item in train_t1_4:
+    for item in phase1_ex:
         if "messages" in item:
             msgs = [m for m in item["messages"] if m.get("role") != "assistant"]
             prefix_prompts.append(_apply_template(tokenizer, msgs, add_gen=True))
@@ -319,9 +355,10 @@ def run_b3_pyvene_benchmark(
     if not prefix_prompts:
         raise RuntimeError("Could not extract Tasks 1-4 prefix prompts for U_lock SVD")
 
+    print(f"[B3 Phase 2] Extracting 99%-energy U_lock bases across layers {target_layers}...")
     ulocks_np = _extract_ulock_bases(model, tokenizer, prefix_prompts, target_layers)
+    ulock_ranks = {f"layer_{L}": int(ulocks_np[L].shape[1]) for L in target_layers}
 
-    # Check pyvene availability and build pyvene-compatible intervention modules
     pyvene_available = False
     pyvene_version = None
     try:
@@ -340,11 +377,11 @@ def run_b3_pyvene_benchmark(
             else:
                 super().__init__()
             self._embed_dim = int(embed_dim)
-            self.low_rank = low_rank
+            self.low_rank = int(low_rank)
             R_init = torch.randn(low_rank, embed_dim, dtype=torch.float32) / (embed_dim ** 0.5)
             self.R = nn.Parameter(R_init)
+            # Zero-init W => exact identity at step 0; projected orthogonal to U_lock after every step
             self.W = nn.Parameter(torch.zeros(low_rank, embed_dim, dtype=torch.float32))
-            self.b = nn.Parameter(torch.zeros(low_rank, dtype=torch.float32))
             self._u_lock = (
                 torch.from_numpy(u_lock_np.astype(np.float32)) if u_lock_np is not None else None
             )
@@ -353,19 +390,21 @@ def run_b3_pyvene_benchmark(
         @torch.no_grad()
         def project_orthogonal_(self) -> None:
             r_mat = self.R.data.float()
+            w_mat = self.W.data.float()
             if self._u_lock is not None:
                 u = self._u_lock.to(r_mat.device)
                 r_mat = r_mat - (r_mat @ u) @ u.T
+                w_mat = w_mat - (w_mat @ u) @ u.T
             q, _ = torch.linalg.qr(r_mat.T, mode="reduced")
             self.R.data.copy_(q.T.to(self.R.dtype))
+            self.W.data.copy_(w_mat.to(self.W.dtype))
 
         def forward(self, base: torch.Tensor, source: Any = None, subspaces: Any = None) -> torch.Tensor:
             orig_dtype = base.dtype
             h = base.float()
             r_w = self.R.to(h.device)
             w_w = self.W.to(h.device)
-            b_w = self.b.to(h.device)
-            delta = ((h @ w_w.T + b_w) - (h @ r_w.T)) @ r_w
+            delta = (h @ w_w.T) @ r_w
             return (h + delta).to(orig_dtype)
 
     interventions: Dict[int, OrthogonalFlagIntervention] = {
@@ -373,7 +412,6 @@ def run_b3_pyvene_benchmark(
         for L in target_layers
     }
 
-    # Attach forward hooks for training (zero edits to base model source)
     handles = []
     for L, mod in interventions.items():
         def _make_hook(m: OrthogonalFlagIntervention):
@@ -384,8 +422,7 @@ def run_b3_pyvene_benchmark(
             return _h
         handles.append(blocks[L].register_forward_hook(_make_hook(mod)))
 
-    # Train Task 5 Flag-Bundle with exact orthogonal projection every step
-    ds_t5 = SFTJsonDataset(train_t5, tokenizer)
+    ds_t5 = SFTJsonDataset(task5_ex, tokenizer, max_len=256)
     loader = DataLoader(
         ds_t5,
         batch_size=batch_size,
@@ -396,37 +433,43 @@ def run_b3_pyvene_benchmark(
     optimizer = torch.optim.AdamW(params, lr=lr, weight_decay=0.0)
 
     train_losses: List[float] = []
+    print(f"[B3 Phase 2] Training Dual-Orthogonal Flag-Bundle on Task 5 ({epochs} epochs, lr={lr})...")
     try:
-        for _ep in range(epochs):
+        for ep in range(epochs):
             ep_losses: List[float] = []
-            for batch in loader:
-                optimizer.zero_grad(set_to_none=True)
+            optimizer.zero_grad(set_to_none=True)
+            num_batches = len(loader)
+            for b_idx, batch in enumerate(loader, 1):
                 batch_gpu = {k: v.to(device) for k, v in batch.items()}
                 out = model(**batch_gpu, use_cache=False)
                 loss = out.loss
-                loss.backward()
-                torch.nn.utils.clip_grad_norm_(params, 1.0)
-                optimizer.step()
-                for m in interventions.values():
-                    m.project_orthogonal_()
+                (loss / grad_accum_steps).backward()
                 ep_losses.append(float(loss.detach().float().cpu().item()))
-            train_losses.append(round(float(np.mean(ep_losses)), 4))
+                if (b_idx % grad_accum_steps == 0) or (b_idx == num_batches):
+                    torch.nn.utils.clip_grad_norm_(params, 1.0)
+                    optimizer.step()
+                    for m in interventions.values():
+                        m.project_orthogonal_()
+                    optimizer.zero_grad(set_to_none=True)
+            ep_mean = round(float(np.mean(ep_losses)), 4)
+            train_losses.append(ep_mean)
+            print(f"  [B3 Task 5] Epoch {ep+1}/{epochs} | loss={ep_mean:.4f}")
     finally:
         for h in handles:
             h.remove()
 
-    # Verify orthogonality leak into U_lock across all layers
+    # Verify dual orthogonality leak into U_lock across all layers
     max_leak = 0.0
     layer_weights_np: Dict[int, Dict[str, np.ndarray]] = {}
     for L, m in interventions.items():
         R_np = m.R.detach().float().cpu().numpy()
         W_np = m.W.detach().float().cpu().numpy()
-        b_np = m.b.detach().float().cpu().numpy()
-        leak = float(np.linalg.norm(R_np @ ulocks_np[L], ord="fro"))
-        max_leak = max(max_leak, leak)
+        b_np = np.zeros(rank, dtype=np.float32)
+        leak_r = float(np.linalg.norm(R_np @ ulocks_np[L], ord="fro"))
+        leak_w = float(np.linalg.norm(W_np @ ulocks_np[L], ord="fro"))
+        max_leak = max(max_leak, leak_r, leak_w)
         layer_weights_np[L] = {"R": R_np, "W": W_np, "b": b_np}
 
-    # Save portable Flag-Bundle (<10 MB) and reload from disk to prove hot-swap portability
     bundle_meta = save_flag_bundle_numpy(
         bundle_dir=bundle_dir,
         layer_weights=layer_weights_np,
@@ -436,7 +479,6 @@ def run_b3_pyvene_benchmark(
     )
     reloaded_cfg, reloaded_weights = load_flag_bundle_numpy(bundle_dir)
 
-    # Also validate pyvene IntervenableConfig instantiation when pyvene is installed
     pyvene_config_verified = False
     if pyvene_available:
         try:
@@ -452,58 +494,43 @@ def run_b3_pyvene_benchmark(
         except Exception:
             pyvene_config_verified = False
 
-    # Re-attach reloaded fp16 Flag-Bundle weights for strict JSON evaluation
+    # Re-attach reloaded fp16 Flag-Bundle weights for strict JSON evaluation on BOTH Tasks 1-4 and Task 5
     reload_handles = []
     for L in reloaded_cfg["layers"]:
         w = reloaded_weights[L]
         R_t = torch.from_numpy(w["R"]).to(device)
         W_t = torch.from_numpy(w["W"]).to(device)
-        b_t = torch.from_numpy(w["b"]).to(device)
 
-        def _make_reload_hook(r_t, w_t, b_t):
+        def _make_reload_hook(r_t, w_t):
             def _h(_mod, _inp, out):
                 is_tup = isinstance(out, tuple)
                 base = out[0] if is_tup else out
                 h = base.float()
-                out_h = (h + ((h @ w_t.T + b_t) - (h @ r_t.T)) @ r_t).to(base.dtype)
+                out_h = (h + (h @ w_t.T) @ r_t).to(base.dtype)
                 return (out_h,) + out[1:] if is_tup else out_h
             return _h
 
-        reload_handles.append(blocks[L].register_forward_hook(_make_reload_hook(R_t, W_t, b_t)))
+        reload_handles.append(blocks[L].register_forward_hook(_make_reload_hook(R_t, W_t)))
 
+    model.eval()
     try:
-        eval_records = _call_evaluate_json_tasks(model, tokenizer, eval_items, device=device)
+        t14_score, t14_records = evaluate_json_tasks(
+            model, tokenizer, retention_tasks, "Phase2_Post", "B3_pyvene_Flag_Bundle"
+        )
+        t5_score, t5_records = evaluate_json_tasks(
+            model, tokenizer, task5_eval, "Task5_Eval", "B3_pyvene_Flag_Bundle"
+        )
     finally:
         for h in reload_handles:
             h.remove()
 
-    summary = summarize_eval_records(eval_records)
-    # Extract Tasks 1-4 retention and Task 5 strict accuracy robustly from summary
-    t1_4_pct = float(
-        summary.get("tasks_1_to_4_strict_pct")
-        or summary.get("t1_t4_strict_pct")
-        or summary.get("retention_pct")
-        or 0.0
-    )
-    t5_pct = float(
-        summary.get("task_5_strict_pct")
-        or summary.get("t5_strict_pct")
-        or summary.get("task5_pct")
-        or 0.0
-    )
-    # Fallback computation directly from eval_records if summary uses different key names
-    if t1_4_pct == 0.0 and t5_pct == 0.0 and eval_records:
-        t14 = [r for r in eval_records if "5" not in str(r.get("task_id", r.get("task", "")))]
-        t5 = [r for r in eval_records if "5" in str(r.get("task_id", r.get("task", "")))]
-        if t14:
-            t1_4_pct = 100.0 * sum(1 for r in t14 if r.get("strict_pass", r.get("exact_match", False))) / len(t14)
-        if t5:
-            t5_pct = 100.0 * sum(1 for r in t5 if r.get("strict_pass", r.get("exact_match", False))) / len(t5)
+    t14_summary = summarize_eval_records(t14_records)
+    t5_summary = summarize_eval_records(t5_records)
 
     gates = evaluate_b3_gates(
         bundle_size_mb=bundle_meta["bundle_size_mb"],
-        tasks_1_to_4_strict_pct=t1_4_pct,
-        task_5_strict_pct=t5_pct,
+        tasks_1_to_4_strict_pct=float(t14_summary["strict_schema_pct"]),
+        task_5_strict_pct=float(t5_summary["strict_schema_pct"]),
         max_orthogonality_leak=max_leak,
     )
 
@@ -514,25 +541,33 @@ def run_b3_pyvene_benchmark(
         "pyvene_available": pyvene_available,
         "pyvene_version": pyvene_version,
         "pyvene_config_verified": pyvene_config_verified,
+        "phase1_epochs": phase1_epochs,
+        "phase1_loss": p1_loss,
+        "phase1_pre_retention_summary": pre_stats,
         "target_layers": target_layers,
+        "ulock_ranks": ulock_ranks,
         "rank": rank,
         "epochs": epochs,
         "train_epoch_losses": train_losses,
         "bundle_dir": str(bundle_dir),
         "bundle_meta": bundle_meta,
-        "eval_summary": summary,
+        "tasks_1_to_4_summary": t14_summary,
+        "task_5_summary": t5_summary,
         "gates": gates,
+        "tasks_1_to_4_records": t14_records,
+        "task_5_records": t5_records,
     }
 
     out_p = Path(output_path)
     out_p.parent.mkdir(parents=True, exist_ok=True)
-    out_p.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    out_p.write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
     return report
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="SOE v1.3 Benchmark B3: pyvene Flag-Bundles")
     parser.add_argument("--model_id", type=str, default="Qwen/Qwen3.5-2B")
+    parser.add_argument("--phase1_epochs", type=int, default=2)
     parser.add_argument("--n_layers", type=int, default=12)
     parser.add_argument("--rank", type=int, default=16)
     parser.add_argument("--epochs", type=int, default=3)
@@ -543,6 +578,7 @@ def main() -> None:
 
     rep = run_b3_pyvene_benchmark(
         model_id=args.model_id,
+        phase1_epochs=args.phase1_epochs,
         n_layers=args.n_layers,
         rank=args.rank,
         epochs=args.epochs,
