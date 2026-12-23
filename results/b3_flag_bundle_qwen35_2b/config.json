@@ -18,6 +18,7 @@
     22,
     23
   ],
+  "intervention_form": "dual_orthogonal_lowrank_delta_hWTR",
   "representations": [
     {
       "layer": 12,
@@ -105,5 +106,5 @@
     }
   ],
   "weights_file": "flag_weights_fp16.npz",
-  "weights_sha256": "0d28e89ab6aedf50a40803077db3ead1830ebff20d0bb5131f484da68766ce94"
+  "weights_sha256": "c6ae7d3dbf6d8b9331d01d84ebfc37588e68c65286e3d378744c3fe4ffb9f792"
 }

@@ -387,14 +387,14 @@ def run_b3_pyvene_benchmark(
             self._embed_dim = int(embed_dim)
             self.low_rank = int(low_rank)
             R_init = torch.randn(low_rank, embed_dim, dtype=torch.float32) / (embed_dim ** 0.5)
-            self.R = nn.Parameter(R_init)
-            # Zero-init W, b => exact identity at step 0; W reads full h while R writes strictly in null(U_lock^T)
+            self.R = nn.Parameter(R_init, requires_grad=False)
             self.W = nn.Parameter(torch.zeros(low_rank, embed_dim, dtype=torch.float32))
             self.b = nn.Parameter(torch.zeros(low_rank, dtype=torch.float32))
             self._u_lock = (
                 torch.from_numpy(u_lock_np.astype(np.float32)) if u_lock_np is not None else None
             )
             self.project_orthogonal_()
+            self.W.data.copy_(self.R.data)
 
         @torch.no_grad()
         def project_orthogonal_(self) -> None:
@@ -411,7 +411,7 @@ def run_b3_pyvene_benchmark(
             r_w = self.R.to(h.device)
             w_w = self.W.to(h.device)
             b_w = self.b.to(h.device)
-            delta = (h @ w_w.T + b_w) @ r_w
+            delta = ((h @ w_w.T + b_w) - (h @ r_w.T)) @ r_w
             return (h + delta).to(orig_dtype)
 
     interventions: Dict[int, OrthogonalFlagIntervention] = {
@@ -436,8 +436,8 @@ def run_b3_pyvene_benchmark(
         shuffle=True,
         collate_fn=lambda b: collate_padded(b, tokenizer.pad_token_id),
     )
-    params = [p for m in interventions.values() for p in m.parameters()]
-    optimizer = torch.optim.AdamW(params, lr=lr, weight_decay=0.0)
+    params = [p for m in interventions.values() for p in m.parameters() if p.requires_grad]
+    optimizer = torch.optim.AdamW(params, lr=lr, weight_decay=0.01)
 
     train_losses: List[float] = []
     print(f"[B3 Phase 2] Training Dual-Orthogonal Flag-Bundle on Task 5 ({epochs} epochs, lr={lr})...")
@@ -455,8 +455,6 @@ def run_b3_pyvene_benchmark(
                 if (b_idx % grad_accum_steps == 0) or (b_idx == num_batches):
                     torch.nn.utils.clip_grad_norm_(params, 1.0)
                     optimizer.step()
-                    for m in interventions.values():
-                        m.project_orthogonal_()
                     optimizer.zero_grad(set_to_none=True)
             ep_mean = round(float(np.mean(ep_losses)), 4)
             train_losses.append(ep_mean)
@@ -575,7 +573,7 @@ def run_b3_pyvene_benchmark(
                     shared_gate["trace"].append(1.0 if shared_gate["active"] else 0.0)
                 if not shared_gate["active"]:
                     return out
-                out_h = (h + (h @ w_t.T + b_vec) @ r_t).to(base.dtype)
+                out_h = (h + ((h @ w_t.T + b_vec) - (h @ r_t.T)) @ r_t).to(base.dtype)
                 return (out_h,) + out[1:] if is_tup else out_h
             return _h
 
