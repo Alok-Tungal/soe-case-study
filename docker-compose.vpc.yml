@@ -1,0 +1,45 @@
+services:
+  soe-postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${SOE_PG_DB:-soe_cockpit}
+      POSTGRES_USER: ${SOE_PG_USER:-soe_user}
+      POSTGRES_PASSWORD: ${SOE_PG_PASSWORD:?Set SOE_PG_PASSWORD in .env.vpc}
+    volumes:
+      - soe_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${SOE_PG_USER:-soe_user} -d ${SOE_PG_DB:-soe_cockpit}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - soe_vpc_internal
+
+  soe-core:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      soe-postgres:
+        condition: service_healthy
+    environment:
+      SOE_DATABASE_URL: postgresql://${SOE_PG_USER:-soe_user}:${SOE_PG_PASSWORD}@soe-postgres:5432/${SOE_PG_DB:-soe_cockpit}
+      SOE_SERVICE_TOKEN: ${SOE_SERVICE_TOKEN:?Set SOE_SERVICE_TOKEN in .env.vpc}
+      SOE_OA_AUTO_APPROVE_CAP_USD: ${SOE_OA_AUTO_APPROVE_CAP_USD:-500.0}
+    ports:
+      # Loopback / private-VPC ingress only ? never expose 0.0.0.0 publicly
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - soe_prov_ledger:/var/lib/soe
+    networks:
+      - soe_vpc_internal
+
+volumes:
+  soe_pg_data:
+  soe_prov_ledger:
+
+networks:
+  soe_vpc_internal:
+    driver: bridge

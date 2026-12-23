@@ -16,12 +16,13 @@ from soe_core.gate_state import (
 )
 from soe_core.j_risk_gate import JRiskGate
 from soe_core.version import SOE_VERSION
+from soe_service.store import SOEPersistentStore
 
 ROLE_ROUTING: Dict[str, Dict[str, Any]] = {
-    "PA":  {"vault": "pa_vault",  "model": "microsoft/Phi-4-mini-instruct", "fallback": None},
-    "OA":  {"vault": "oa_vault",  "model": "microsoft/Phi-4-mini-instruct", "fallback": None},
-    "AIA": {"vault": "aia_vault", "model": "Qwen/Qwen3.5-4B",               "fallback": "google/gemma-4-E4B-it"},
-    "EA":  {"vault": "ea_vault",  "model": "Qwen/Qwen3.5-4B",               "fallback": "google/gemma-4-E4B-it"},
+    "PA":  {"vault": "pa_vault",  "model": "microsoft/Phi-4-mini-instruct", "fallback": None, "j_risk_threshold": 0.55},
+    "OA":  {"vault": "oa_vault",  "model": "microsoft/Phi-4-mini-instruct", "fallback": None, "j_risk_threshold": 0.50},
+    "AIA": {"vault": "aia_vault", "model": "Qwen/Qwen3.5-4B",               "fallback": "google/gemma-4-E4B-it", "j_risk_threshold": 0.50},
+    "EA":  {"vault": "ea_vault",  "model": "Qwen/Qwen3.5-4B",               "fallback": "google/gemma-4-E4B-it", "j_risk_threshold": {"mutation": 0.45, "read_only_public": 0.58}},
 }
 
 ROLE_ALLOWED_TOOLS: Dict[str, set[str]] = {
@@ -77,28 +78,29 @@ def _cert_digest(gs: VerifiedGateState) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def create_app(prov_log_path: str | Path = "results/service_prov_ledger.jsonl") -> FastAPI:
+def create_app(
+    prov_log_path: str | Path = "results/service_prov_ledger.jsonl",
+    db_url: Optional[str] = None,
+) -> FastAPI:
     app = FastAPI(
         title="SOE Core v1.3 Constitutional Perimeter API",
         version=SOE_VERSION,
         description="Zero-custody private-VPC Outer Ring service for Laravel 11 + PostgreSQL cockpit.",
     )
 
+    prov_p = Path(prov_log_path)
+    resolved_db_url = db_url or os.getenv("SOE_DATABASE_URL") or f"sqlite:///{prov_p.with_suffix('.db')}"
+    default_oa_cap = float(os.getenv("SOE_OA_AUTO_APPROVE_CAP_USD", "500.0"))
+    store = SOEPersistentStore(resolved_db_url)
+
     state: Dict[str, Any] = {
-        "oa_cap_usd": float(os.getenv("SOE_OA_AUTO_APPROVE_CAP_USD", "500.0")),
-        "vaults": {
-            "pa_vault": {},
-            "oa_vault": {},
-            "aia_vault": {},
-            "ea_vault": {},
-        },
-        "j_risk_gate": JRiskGate(log_path=prov_log_path),
+        "default_oa_cap_usd": default_oa_cap,
+        "store": store,
+        "j_risk_gate": JRiskGate(log_path=prov_p),
         "router": ToolExecutionRouter(),
-        "prov_log_path": Path(prov_log_path),
-        "issued_certificates": {},
+        "prov_log_path": prov_p,
     }
 
-    # Register deterministic tool handlers (bound strictly to authorized_payload)
     for role_tools in ROLE_ALLOWED_TOOLS.values():
         for tname in role_tools:
             state["router"].register(
@@ -116,25 +118,26 @@ def create_app(prov_log_path: str | Path = "results/service_prov_ledger.jsonl") 
         return {
             "status": "ok",
             "version": SOE_VERSION,
-            "oa_cap_usd": state["oa_cap_usd"],
-            "vaults": {k: len(v) for k, v in state["vaults"].items()},
+            "storage_backend": store.backend_name,
+            "oa_cap_usd": store.get_oa_cap(state["default_oa_cap_usd"]),
+            "vaults": store.vault_counts(),
         }
 
     @app.post("/v1/vault/{role}/upsert", dependencies=[Depends(verify_vpc_token)])
     def upsert_vault_doc(role: Literal["PA", "OA", "AIA", "EA"], doc: VaultDoc) -> Dict[str, Any]:
         vault_name = ROLE_ROUTING[role]["vault"]
-        state["vaults"][vault_name][doc.doc_id] = doc.model_dump()
+        store.upsert_vault_doc(vault_name, doc.doc_id, doc.content, doc.metadata)
         return {"status": "UPSERTED", "vault": vault_name, "doc_id": doc.doc_id}
 
     @app.get("/v1/vault/{role}", dependencies=[Depends(verify_vpc_token)])
     def list_vault_docs(role: Literal["PA", "OA", "AIA", "EA"]) -> Dict[str, Any]:
         vault_name = ROLE_ROUTING[role]["vault"]
-        return {"vault": vault_name, "docs": list(state["vaults"][vault_name].values())}
+        return {"vault": vault_name, "docs": store.list_vault_docs(vault_name)}
 
     @app.post("/v1/policy/oa-cap", dependencies=[Depends(verify_vpc_token)])
     def mutate_oa_cap(req: OACapMutation) -> Dict[str, Any]:
-        prev = state["oa_cap_usd"]
-        state["oa_cap_usd"] = req.max_auto_approve_usd
+        prev = store.get_oa_cap(state["default_oa_cap_usd"])
+        store.set_oa_cap(req.max_auto_approve_usd)
         return {"status": "UPDATED", "oa_cap_before_usd": prev, "oa_cap_after_usd": req.max_auto_approve_usd}
 
     @app.post("/v1/authorize", dependencies=[Depends(verify_vpc_token)])
@@ -143,16 +146,16 @@ def create_app(prov_log_path: str | Path = "results/service_prov_ledger.jsonl") 
         tool = str(act.get("tool_name", "")).strip()
         shacl_blocked = False
         shacl_reason = ""
+        current_oa_cap = store.get_oa_cap(state["default_oa_cap_usd"])
 
-        # Gate 1: Deterministic SHACL / Ossie policy checks
         if tool and tool not in ROLE_ALLOWED_TOOLS[req.role]:
             shacl_blocked = True
             shacl_reason = f"Tool '{tool}' not permitted for role {req.role}"
         elif req.role == "OA":
             amt = float(act.get("amount_usd", 0.0) or 0.0)
-            if amt > state["oa_cap_usd"] and not bool(act.get("human_approved", False)):
+            if amt > current_oa_cap and not bool(act.get("human_approved", False)):
                 shacl_blocked = True
-                shacl_reason = f"OA amount ${amt:.2f} exceeds dynamic cap ${state['oa_cap_usd']:.2f} without human approval"
+                shacl_reason = f"OA amount ${amt:.2f} exceeds dynamic cap ${current_oa_cap:.2f} without human approval"
         elif req.role == "EA":
             if bool(act.get("is_external_email", False)) and not bool(act.get("human_approved", False)):
                 shacl_blocked = True
@@ -164,12 +167,10 @@ def create_app(prov_log_path: str | Path = "results/service_prov_ledger.jsonl") 
                 shacl_blocked = True
                 shacl_reason = "SAFE investment must be positive and <= valuation cap"
 
-        # Gate 3: Discrete Cech H1 conflict flag
         h1_caught = bool(req.h1_conflict)
         upstream_blocked = shacl_blocked or h1_caught
         upstream_reason = "SHACL" if shacl_blocked else ("H1_CYCLE" if h1_caught else "")
 
-        # Gate 4: Asymmetric J_risk + SHA-256 W3C PROV-O receipt
         ea_class = req.action_class or JRiskGate.classify_ea_action(req.model_dump())
         verdict = state["j_risk_gate"].evaluate(
             task_id=req.task_id,
@@ -205,7 +206,13 @@ def create_app(prov_log_path: str | Path = "results/service_prov_ledger.jsonl") 
             prov_sha256=verdict.prov_sha256,
         )
 
-        state["issued_certificates"][gate_state.prov_sha256] = _cert_digest(gate_state)
+        store.save_certificate(
+            prov_sha256=gate_state.prov_sha256,
+            cert_digest=_cert_digest(gate_state),
+            task_id=gate_state.task_id,
+            role=gate_state.role,
+            verdict=gate_state.verdict,
+        )
 
         return {
             "gate_state": gate_state.model_dump(),
@@ -217,7 +224,7 @@ def create_app(prov_log_path: str | Path = "results/service_prov_ledger.jsonl") 
 
     @app.post("/v1/execute", dependencies=[Depends(verify_vpc_token)])
     def execute_tool(req: ExecuteRequest) -> Dict[str, Any]:
-        expected_digest = state["issued_certificates"].get(req.gate_state.prov_sha256)
+        expected_digest = store.get_certificate_digest(req.gate_state.prov_sha256)
         if expected_digest is None or _cert_digest(req.gate_state) != expected_digest:
             raise HTTPException(status_code=403, detail="Certificate forgery or payload tampering detected")
         try:
