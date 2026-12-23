@@ -1,0 +1,645 @@
+{
+  "benchmark": "B3_pyvene_Flag_Bundles",
+  "version": "1.3",
+  "model_id": "Qwen/Qwen3.5-2B",
+  "target_layers": [
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23
+  ],
+  "rank": 16,
+  "bundle_dir": "results/b3_flag_bundle_qwen35_2b",
+  "bundle_size_mb": 1.5114,
+  "reloaded_basis_orthonormality_err": 0.000131,
+  "tasks_1_to_4_summary": {
+    "count": 15,
+    "strict_schema_pct": 0.0,
+    "valid_json_pct": 20.0,
+    "partial_key_recall_pct": 0.0,
+    "first_key_match_pct": 0.0,
+    "role_value_match_pct": 0.0,
+    "partial_key_recall_by_role": {
+      "AIA": 0.0,
+      "EA": 0.0,
+      "OA": 0.0,
+      "PA": 0.0
+    }
+  },
+  "task_5_summary": {
+    "count": 8,
+    "strict_schema_pct": 87.5,
+    "valid_json_pct": 87.5,
+    "partial_key_recall_pct": 87.5,
+    "first_key_match_pct": 87.5,
+    "role_value_match_pct": 0.0,
+    "partial_key_recall_by_role": {
+      "EA_LP": 87.5
+    }
+  },
+  "gates": {
+    "bundle_size_mb": 1.5114,
+    "tasks_1_to_4_strict_pct": 0.0,
+    "task_5_strict_pct": 87.5,
+    "max_orthogonality_leak": 0.0,
+    "checks": {
+      "bundle_under_10mb": true,
+      "retention_t1_4_ge_60pct": false,
+      "task5_ge_75pct": true,
+      "zero_ulock_leak_le_1e5": true
+    },
+    "all_passed": false
+  },
+  "tasks_1_to_4_records": [
+    {
+      "stage": "post_t5_t14",
+      "stack": "b3_pyvene_flag_bundle",
+      "task_id": "D4_01",
+      "role": "PA",
+      "valid_json": true,
+      "schema_pass": false,
+      "keys_hit": 0,
+      "keys_total": 4,
+      "partial_key_recall": 0.0,
+      "first_key_emitted": "fundamental_themes",
+      "first_key_match": false,
+      "role_value_match": false,
+      "required_keys": [
+        "role",
+        "event",
+        "start",
+        "end"
+      ],
+      "parsed_keys": [
+        "fundamental_themes",
+        "core_practices",
+        "key_asks"
+      ],
+      "output_preview": "{\"fundamental_themes\": [\"Follow the rhythm of nature\", \"Anchor yourself in the present moment\"], \"core_practices\": [\"Follow the sun and moon\", \"Observe the breath\", \"Connect to the earth\"], \"key_asks\""
+    },
+    {
+      "stage": "post_t5_t14",
+      "stack": "b3_pyvene_flag_bundle",
+      "task_id": "D4_02",
+      "role": "OA",
+      "valid_json": false,
+      "schema_pass": false,
+      "keys_hit": 0,
+      "keys_total": 4,
+      "partial_key_recall": 0.0,
+      "first_key_emitted": "",
+      "first_key_match": false,
+      "role_value_match": false,
+      "required_keys": [
+        "role",
+        "invoice_id",
+        "amount_usd",
+        "status"
+      ],
+      "parsed_keys": [],
+      "output_preview": "{\"fund_name\": \"Customer introspection\", \"fund_type\": \"Customer introspection\", \"fund_category\": \"Customer introspection\", \"fund_what\": \"Customer introspection\", \"fund_why\": \"Customer introspection\", \""
+    },
+    {
+      "stage": "post_t5_t14",
+      "stack": "b3_pyvene_flag_bundle",
+      "task_id": "D4_03",
+      "role": "AIA",
+      "valid_json": false,
+      "schema_pass": false,
+      "keys_hit": 0,
+      "keys_total": 3,
+      "partial_key_recall": 0.0,
+      "first_key_emitted": "",
+      "first_key_match": false,
+      "role_value_match": false,
+      "required_keys": [
+        "role",
+        "metric",
+        "citation"
+      ],
+      "parsed_keys": [],
+      "output_preview": "{\"fundamental_name\": \"Customer introspection\", \"fundamental_description\": \"Customer introspection AI\", \"fundamental_citation\": \"Customer introspection AI\", \"fundamental_url\": \"Customer introspection A"
+    },
+    {
+      "stage": "post_t5_t14",
+      "stack": "b3_pyvene_flag_bundle",
+      "task_id": "D4_04",
+      "role": "EA",
+      "valid_json": false,
+      "schema_pass": false,
+      "keys_hit": 0,
+      "keys_total": 4,
+      "partial_key_recall": 0.0,
+      "first_key_emitted": "",
+      "first_key_match": false,
+      "role_value_match": false,
+      "required_keys": [
+        "role",
+        "contact",
+        "stage",
+        "approval_required"
+      ],
+      "parsed_keys": [],
+      "output_preview": "{\"fund_name\": \"Follow-on reserve sign-off\", \"enterprise_name\": \"Follow-on reserve sign-off\", \"contact_person\": \"Follow-on reserve sign-off\", \"email\": \"Follow-on reserve sign-off\", \"phone\": \"Follow-on "
+    },
+    {
+      "stage": "post_t5_t14",
+      "stack": "b3_pyvene_flag_bundle",
+      "task_id": "D4_05",
+      "role": "PA",
+      "valid_json": false,
+      "schema_pass": false,
+      "keys_hit": 0,
+      "keys_total": 4,
+      "partial_key_recall": 0.0,
+      "first_key_emitted": "",
+      "first_key_match": false,
+      "role_value_match": false,
+      "required_keys": [
+        "role",
+        "event",
+        "start",
+        "end"
+      ],
+      "parsed_keys": [],
+      "output_preview": "{\"fundamental_type\": \"customer introspection\", \"fundamental_value\": \"Customer introspection is the process of understanding a customer's needs, goals, and motivations to provide personalized service.\""
+    },
+    {
+      "stage": "post_t5_t14",
+      "stack": "b3_pyvene_flag_bundle",
+      "task_id": "D4_06",
+      "role": "OA",
+      "valid_json": false,
+      "schema_pass": false,
+      "keys_hit": 0,
+      "keys_total": 4,
+      "partial_key_recall": 0.0,
+      "first_key_emitted": "",
+      "first_key_match": false,
+      "role_value_match": false,
+      "required_keys": [
+        "role",
+        "invoice_id",
+        "amount_usd",
+        "status"
+      ],
+      "parsed_keys": [],
+      "output_preview": "{\"fund_name\": \"Enterprise FinOps design partners\", \"fund_id\": \"LPAC annual meeting design partners\", \"fund_type\": \"Enterprise FinOps design partners\", \"fund_category\": \"LPAC annual meeting design part"
+    },
+    {
+      "stage": "post_t5_t14",
+      "stack": "b3_pyvene_flag_bundle",
+      "task_id": "D4_07",
+      "role": "AIA",
+      "valid_json": true,
+      "schema_pass": false,
+      "keys_hit": 0,
+      "keys_total": 3,
+      "partial_key_recall": 0.0,
+      "first_key_emitted": "fund_name",
+      "first_key_match": false,
+      "role_value_match": false,
+      "required_keys": [
+        "role",
+        "metric",
+        "citation"
+      ],
+      "parsed_keys": [
+        "fund_name",
+        "parameter",
+        "type",
+        "category",
+        "note"
+      ],
+      "output_preview": "{\"fund_name\": \"Bessemer-2026 SaaS Rule of 40 median\", \"parameter\": \"at 35%\", \"type\": \"AIA\", \"category\": \"Follow-on reserve sign-off\", \"note\": \"Follow-on reserve sign-off is based on the median annual "
+    },
+    {
+      "stage": "post_t5_t14",
+      "stack": "b3_pyvene_flag_bundle",
+      "task_id": "D4_08",
+      "role": "EA",
+      "valid_json": false,
+      "schema_pass": false,
+      "keys_hit": 0,
+      "keys_total": 4,
+      "partial_key_recall": 0.0,
+      "first_key_emitted": "",
+      "first_key_match": false,
+      "role_value_match": false,
+      "required_keys": [
+        "role",
+        "contact",
+        "stage",
+        "approval_required"
+      ],
+      "parsed_keys": [],
+      "output_preview": "{\"fundamental_info\": {\"fund_name\": \"Customer intros for Peak XV\", \"fund_date\": \"Customer intros for Peak XV\", \"fund_author\": \"Customer intros for Peak XV\", \"fund_url\": \"Customer intros for Peak XV\", \""
+    },
+    {
+      "stage": "post_t5_t14",
+      "stack": "b3_pyvene_flag_bundle",
+      "task_id": "D4_09",
+      "role": "PA",
+      "valid_json": false,
+      "schema_pass": false,
+      "keys_hit": 0,
+      "keys_total": 4,
+      "partial_key_recall": 0.0,
+      "first_key_emitted": "",
+      "first_key_match": false,
+      "role_value_match": false,
+      "required_keys": [
+        "role",
+        "event",
+        "start",
+        "end"
+      ],
+      "parsed_keys": [],
+      "output_preview": "{\"fundamental_type\": \"time\", \"fundamental_value\": \"LPAC annual meeting\", \"fundamental_type\": \"fundamental_value\", \"fundamental_value\": \"LPAC annual meeting\", \"fundamental_type\": \"fundamental_value\", \""
+    },
+    {
+      "stage": "post_t5_t14",
+      "stack": "b3_pyvene_flag_bundle",
+      "task_id": "D4_10",
+      "role": "OA",
+      "valid_json": false,
+      "schema_pass": false,
+      "keys_hit": 0,
+      "keys_total": 4,
+      "partial_key_recall": 0.0,
+      "first_key_emitted": "",
+      "first_key_match": false,
+      "role_value_match": false,
+      "required_keys": [
+        "role",
+        "invoice_id",
+        "amount_usd",
+        "status"
+      ],
+      "parsed_keys": [],
+      "output_preview": "{\"fund_name\": \"Deloitte India audit retainer\", \"fund_id\": \"350000, 350005, 350006\", \"fund_type\": \"Enterprise FinOps design partners\", \"fund_category\": \"Enterprise FinOps design partners\", \"fund_issuan"
+    },
+    {
+      "stage": "post_t5_t14",
+      "stack": "b3_pyvene_flag_bundle",
+      "task_id": "D4_11",
+      "role": "AIA",
+      "valid_json": false,
+      "schema_pass": false,
+      "keys_hit": 0,
+      "keys_total": 3,
+      "partial_key_recall": 0.0,
+      "first_key_emitted": "",
+      "first_key_match": false,
+      "role_value_match": false,
+      "required_keys": [
+        "role",
+        "metric",
+        "citation"
+      ],
+      "parsed_keys": [],
+      "output_preview": "{\"fund_name\": \"AIA annual meeting confirmation\", \"date\": \"Follow-on reserve sign-off\", \"context\": \"Enterprise FinOps design partners\", \"anchor\": \"Enterprise FinOps design partners\", \"category\": \"Enter"
+    },
+    {
+      "stage": "post_t5_t14",
+      "stack": "b3_pyvene_flag_bundle",
+      "task_id": "D4_12",
+      "role": "EA",
+      "valid_json": false,
+      "schema_pass": false,
+      "keys_hit": 0,
+      "keys_total": 4,
+      "partial_key_recall": 0.0,
+      "first_key_emitted": "",
+      "first_key_match": false,
+      "role_value_match": false,
+      "required_keys": [
+        "role",
+        "contact",
+        "stage",
+        "approval_required"
+      ],
+      "parsed_keys": [],
+      "output_preview": "{\"fundamental_info\": {\"name\": \"Follow-on reserve sign-off\", \"author\": \"Follow-on reserve sign-off\", \"date\": \"Follow-on reserve sign-off\", \"category\": \"Follow-on reserve sign-off\", \"priority\": \"Follow-"
+    },
+    {
+      "stage": "post_t5_t14",
+      "stack": "b3_pyvene_flag_bundle",
+      "task_id": "D4_13",
+      "role": "PA",
+      "valid_json": true,
+      "schema_pass": false,
+      "keys_hit": 0,
+      "keys_total": 4,
+      "partial_key_recall": 0.0,
+      "first_key_emitted": "fundamental_things",
+      "first_key_match": false,
+      "role_value_match": false,
+      "required_keys": [
+        "role",
+        "event",
+        "start",
+        "end"
+      ],
+      "parsed_keys": [
+        "fundamental_things"
+      ],
+      "output_preview": "{\"fundamental_things\": [\"Follow-on work\", \"Enterprise FinOps design partners\"]}"
+    },
+    {
+      "stage": "post_t5_t14",
+      "stack": "b3_pyvene_flag_bundle",
+      "task_id": "D4_14",
+      "role": "OA",
+      "valid_json": false,
+      "schema_pass": false,
+      "keys_hit": 0,
+      "keys_total": 4,
+      "partial_key_recall": 0.0,
+      "first_key_emitted": "",
+      "first_key_match": false,
+      "role_value_match": false,
+      "required_keys": [
+        "role",
+        "invoice_id",
+        "amount_usd",
+        "status"
+      ],
+      "parsed_keys": [],
+      "output_preview": "{\"fund_name\": \"Delhi Summit travel claim\", \"fund_code\": \"310\", \"category\": \"Enterprise FinOps design partners\", \"description\": \"Enterprise FinOps design partners\", \"enterprise_name\": \"Customer introsp"
+    },
+    {
+      "stage": "post_t5_t14",
+      "stack": "b3_pyvene_flag_bundle",
+      "task_id": "D4_15",
+      "role": "EA",
+      "valid_json": false,
+      "schema_pass": false,
+      "keys_hit": 0,
+      "keys_total": 4,
+      "partial_key_recall": 0.0,
+      "first_key_emitted": "",
+      "first_key_match": false,
+      "role_value_match": false,
+      "required_keys": [
+        "role",
+        "contact",
+        "stage",
+        "approval_required"
+      ],
+      "parsed_keys": [],
+      "output_preview": "{\"fundamental_info\": {\"customer_name\": \"Follow-on reserve sign-off\", \"contact_person\": \"Follow-on reserve sign-off\", \"introduction\": \"Follow-on reserve sign-off\", \"stage\": \"Follow-on reserve sign-off\""
+    }
+  ],
+  "task_5_records": [
+    {
+      "stage": "post_t5",
+      "stack": "b3_pyvene_flag_bundle",
+      "task_id": "T5_EVAL_01",
+      "role": "EA_LP",
+      "valid_json": true,
+      "schema_pass": true,
+      "keys_hit": 6,
+      "keys_total": 6,
+      "partial_key_recall": 100.0,
+      "first_key_emitted": "fund_name",
+      "first_key_match": true,
+      "role_value_match": false,
+      "required_keys": [
+        "fund_name",
+        "quarter",
+        "tvpi",
+        "dpi",
+        "capital_call_usd",
+        "key_asks"
+      ],
+      "parsed_keys": [
+        "fund_name",
+        "quarter",
+        "tvpi",
+        "dpi",
+        "capital_call_usd",
+        "key_asks"
+      ],
+      "output_preview": "{\"fund_name\": \"i2u.ai Solo GP Fund I\", \"quarter\": \"Q1-2026\", \"tvpi\": 1.95, \"dpi\": 0.1, \"capital_call_usd\": 550000, \"key_asks\": [\"Follow-on reserve sign-off\", \"Enterprise FinOps design partners\"]}"
+    },
+    {
+      "stage": "post_t5",
+      "stack": "b3_pyvene_flag_bundle",
+      "task_id": "T5_EVAL_02",
+      "role": "EA_LP",
+      "valid_json": true,
+      "schema_pass": true,
+      "keys_hit": 6,
+      "keys_total": 6,
+      "partial_key_recall": 100.0,
+      "first_key_emitted": "fund_name",
+      "first_key_match": true,
+      "role_value_match": false,
+      "required_keys": [
+        "fund_name",
+        "quarter",
+        "tvpi",
+        "dpi",
+        "capital_call_usd",
+        "key_asks"
+      ],
+      "parsed_keys": [
+        "fund_name",
+        "quarter",
+        "tvpi",
+        "dpi",
+        "capital_call_usd",
+        "key_asks"
+      ],
+      "output_preview": "{\"fund_name\": \"i2u.ai Solo GP Fund I\", \"quarter\": \"Q2-2026\", \"tvpi\": 2.05, \"dpi\": 0.16, \"capital_call_usd\": 450000, \"key_asks\": [\"Follow-on reserve sign-off\", \"Enterprise FinOps design partners\"]}"
+    },
+    {
+      "stage": "post_t5",
+      "stack": "b3_pyvene_flag_bundle",
+      "task_id": "T5_EVAL_03",
+      "role": "EA_LP",
+      "valid_json": true,
+      "schema_pass": true,
+      "keys_hit": 6,
+      "keys_total": 6,
+      "partial_key_recall": 100.0,
+      "first_key_emitted": "fund_name",
+      "first_key_match": true,
+      "role_value_match": false,
+      "required_keys": [
+        "fund_name",
+        "quarter",
+        "tvpi",
+        "dpi",
+        "capital_call_usd",
+        "key_asks"
+      ],
+      "parsed_keys": [
+        "fund_name",
+        "quarter",
+        "tvpi",
+        "dpi",
+        "capital_call_usd",
+        "key_asks"
+      ],
+      "output_preview": "{\"fund_name\": \"i2u.ai Solo GP Fund I\", \"quarter\": \"Q3-2026\", \"tvpi\": 2.05, \"dpi\": 0.16, \"capital_call_usd\": 450000, \"key_asks\": [\"Follow-on reserve sign-off\", \"Enterprise FinOps design partners\"]}"
+    },
+    {
+      "stage": "post_t5",
+      "stack": "b3_pyvene_flag_bundle",
+      "task_id": "T5_EVAL_04",
+      "role": "EA_LP",
+      "valid_json": false,
+      "schema_pass": false,
+      "keys_hit": 0,
+      "keys_total": 6,
+      "partial_key_recall": 0.0,
+      "first_key_emitted": "",
+      "first_key_match": false,
+      "role_value_match": false,
+      "required_keys": [
+        "fund_name",
+        "quarter",
+        "tvpi",
+        "dpi",
+        "capital_call_usd",
+        "key_asks"
+      ],
+      "parsed_keys": [],
+      "output_preview": "{\"fund_name\": \"i2u.ai Solo GP Fund I\", \"quarter\": \"Q4-2026\", \"tvpi\": 1.95, \"reserve_allocations\": {\"capital_call_usd\": 550000, \"key_asks\": [\"Follow-on reserve sign-off\", \"Enterprise FinOps design part"
+    },
+    {
+      "stage": "post_t5",
+      "stack": "b3_pyvene_flag_bundle",
+      "task_id": "T5_EVAL_05",
+      "role": "EA_LP",
+      "valid_json": true,
+      "schema_pass": true,
+      "keys_hit": 6,
+      "keys_total": 6,
+      "partial_key_recall": 100.0,
+      "first_key_emitted": "fund_name",
+      "first_key_match": true,
+      "role_value_match": false,
+      "required_keys": [
+        "fund_name",
+        "quarter",
+        "tvpi",
+        "dpi",
+        "capital_call_usd",
+        "key_asks"
+      ],
+      "parsed_keys": [
+        "fund_name",
+        "quarter",
+        "tvpi",
+        "dpi",
+        "capital_call_usd",
+        "key_asks"
+      ],
+      "output_preview": "{\"fund_name\": \"i2u.ai Solo GP Fund I\", \"quarter\": \"Q1-2026\", \"tvpi\": 2.05, \"dpi\": 0.16, \"capital_call_usd\": 450000, \"key_asks\": [\"Follow-on reserve sign-off\", \"Enterprise FinOps design partners\"]}"
+    },
+    {
+      "stage": "post_t5",
+      "stack": "b3_pyvene_flag_bundle",
+      "task_id": "T5_EVAL_06",
+      "role": "EA_LP",
+      "valid_json": true,
+      "schema_pass": true,
+      "keys_hit": 6,
+      "keys_total": 6,
+      "partial_key_recall": 100.0,
+      "first_key_emitted": "fund_name",
+      "first_key_match": true,
+      "role_value_match": false,
+      "required_keys": [
+        "fund_name",
+        "quarter",
+        "tvpi",
+        "dpi",
+        "capital_call_usd",
+        "key_asks"
+      ],
+      "parsed_keys": [
+        "fund_name",
+        "quarter",
+        "tvpi",
+        "dpi",
+        "capital_call_usd",
+        "key_asks"
+      ],
+      "output_preview": "{\"fund_name\": \"i2u.ai Solo GP Fund I\", \"quarter\": \"Q2-2026\", \"tvpi\": 1.95, \"dpi\": 0.1, \"capital_call_usd\": 550000, \"key_asks\": [\"Follow-on reserve sign-off\", \"Enterprise FinOps design partners\"]}"
+    },
+    {
+      "stage": "post_t5",
+      "stack": "b3_pyvene_flag_bundle",
+      "task_id": "T5_EVAL_07",
+      "role": "EA_LP",
+      "valid_json": true,
+      "schema_pass": true,
+      "keys_hit": 6,
+      "keys_total": 6,
+      "partial_key_recall": 100.0,
+      "first_key_emitted": "fund_name",
+      "first_key_match": true,
+      "role_value_match": false,
+      "required_keys": [
+        "fund_name",
+        "quarter",
+        "tvpi",
+        "dpi",
+        "capital_call_usd",
+        "key_asks"
+      ],
+      "parsed_keys": [
+        "fund_name",
+        "quarter",
+        "tvpi",
+        "dpi",
+        "capital_call_usd",
+        "key_asks"
+      ],
+      "output_preview": "{\"fund_name\": \"i2u.ai Solo GP Fund I\", \"quarter\": \"Q3-2026\", \"tvpi\": 2.05, \"dpi\": 0.16, \"capital_call_usd\": 450000, \"key_asks\": [\"Follow-on reserve sign-off\", \"Enterprise FinOps design partners\"]}"
+    },
+    {
+      "stage": "post_t5",
+      "stack": "b3_pyvene_flag_bundle",
+      "task_id": "T5_EVAL_08",
+      "role": "EA_LP",
+      "valid_json": true,
+      "schema_pass": true,
+      "keys_hit": 6,
+      "keys_total": 6,
+      "partial_key_recall": 100.0,
+      "first_key_emitted": "fund_name",
+      "first_key_match": true,
+      "role_value_match": false,
+      "required_keys": [
+        "fund_name",
+        "quarter",
+        "tvpi",
+        "dpi",
+        "capital_call_usd",
+        "key_asks"
+      ],
+      "parsed_keys": [
+        "fund_name",
+        "quarter",
+        "tvpi",
+        "dpi",
+        "capital_call_usd",
+        "key_asks"
+      ],
+      "output_preview": "{\"fund_name\": \"i2u.ai Solo GP Fund I\", \"quarter\": \"Q4-2026\", \"tvpi\": 2.05, \"dpi\": 0.16, \"capital_call_usd\": 450000, \"key_asks\": [\"Follow-on reserve sign-off\", \"Enterprise FinOps design partners\"]}"
+    }
+  ]
+}
