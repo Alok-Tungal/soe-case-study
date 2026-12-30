@@ -1,5 +1,7 @@
 ﻿# Subspace Ontological Engineering (SOE) - Case Study #01 (`v1.1` & `v1.2`)
 
+**[B7–B12 benchmark code and setup](./benchmarks/b7-b12/)** · [Run checks](./benchmarks/b7-b12/check.py) · [Recorded scores](./benchmarks/b7-b12/evidence/audit.json)
+
 **Status:** `v1.1` & `v1.2` Audited and Published  
 **Organization:** `i2u.ai`  
 **Hardware:** Kaggle Dual NVIDIA T4 GPUs (`T4 x2`, 4-bit NF4 quantization)  
