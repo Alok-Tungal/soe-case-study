@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.env
+*.safetensors
+SOE141-results.zip
+evidence/previous/
+evidence/integration.zip

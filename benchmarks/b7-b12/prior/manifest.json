@@ -1,0 +1,10 @@
+{
+  "results/oa_candidate/delta.safetensors": "f58ddd13a251e768d21591af23b6f5860a5298eda10b32c4c608f504c28a5b91",
+  "results/oa_candidate/layers.json": "09f43a04021e82dcceeefdd1299bb8eb14ada2abb895f95015d768bcb45ef16a",
+  "results/oa_candidate/run.json": "f8c6214ad7f35dc6b3573b14d0710839b1c4e3e74ff2f858a81b8bf1677f8ec9",
+  "results/oa_candidate/tokenizer/tokenizer.json": "a5cd9732badce41de57e6efce8302930ded1c1188c5f81feb2bd6c24c4a1941f",
+  "results/oa_candidate/tokenizer/chat_template.jinja": "273d8e0e683b885071fb17e08d71e5f2a5ddfb5309756181681de4f5a1822d80",
+  "results/oa_candidate/tokenizer/tokenizer_config.json": "f6fdf337c2c5f4ed8190168a772c83f5c9364d225abae63223fde372e3cfb71f",
+  "results/oa_candidate/phase1/adapter_config.json": "c260abcff37117a9bcda07228ea8541d0b33a8b53e8134d73ab4b7c65ab8914d",
+  "results/oa_candidate/phase1/adapter_model.safetensors": "34b106eb5ec49d49da8b8f054df83e039d8be47da5e0d40709d4e74bf43dcd09"
+}
