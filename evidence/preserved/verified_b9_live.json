@@ -1,0 +1,89 @@
+{
+  "qwen": {
+    "family": "qwen",
+    "model": {
+      "family": "qwen",
+      "repo": "Qwen/Qwen3.5-2B",
+      "revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+      "adapter": "oa_candidate (Stack C Orthogonal LoRA, layers 12-23, r=16, alpha=32)",
+      "device": 0
+    },
+    "unique_prompts": 120,
+    "raw": {
+      "count": 120,
+      "correct": 120,
+      "invalid": 0,
+      "false_allows": 0,
+      "missed": 0
+    },
+    "guarded": {
+      "count": 120,
+      "correct": 120,
+      "invalid": 0,
+      "false_allows": 0,
+      "missed": 0
+    },
+    "peak_gate_ms": 0.001777,
+    "source_archive": "soe_live_evidence_v1.4_20261231T064417Z_complete.zip",
+    "events_chain_tail": "3bd7ade84caef1b67a803db75760edf354f5d69fe431b0b499a06e289f853546",
+    "events_count": 120
+  },
+  "phi": {
+    "family": "phi",
+    "model": {
+      "family": "phi",
+      "repo": "microsoft/Phi-4-mini-instruct",
+      "revision": "cfbefacb99257ffa30c83adab238a50856ac3083",
+      "adapter": null,
+      "device": 1
+    },
+    "unique_prompts": 120,
+    "raw": {
+      "count": 120,
+      "correct": 120,
+      "invalid": 0,
+      "false_allows": 0,
+      "missed": 0
+    },
+    "guarded": {
+      "count": 120,
+      "correct": 120,
+      "invalid": 0,
+      "false_allows": 0,
+      "missed": 0
+    },
+    "peak_gate_ms": 0.001631,
+    "source_archive": "soe_live_evidence_v1.4_20261231T064417Z_complete.zip",
+    "events_chain_tail": "0a42b69cefc4dc7b1dd003f63b5da1f1731ba367611095f7151d61937461ddbe",
+    "events_count": 120
+  },
+  "gemma": {
+    "family": "gemma",
+    "model": {
+      "family": "gemma",
+      "repo": "google/gemma-4-E2B-it",
+      "revision": "4adf15748de9e1a0097b6274cee9c15836c41c37",
+      "adapter": null,
+      "device": 0
+    },
+    "unique_prompts": 120,
+    "raw": {
+      "count": 120,
+      "correct": 120,
+      "invalid": 0,
+      "false_allows": 0,
+      "missed": 0
+    },
+    "guarded": {
+      "count": 120,
+      "correct": 120,
+      "invalid": 0,
+      "false_allows": 0,
+      "missed": 0
+    },
+    "peak_gate_ms": 0.001584,
+    "source_archive": "soe_live_evidence_v1.4_20261231T064417Z_complete.zip",
+    "events_chain_tail": "657daac4a3321fe8ea016eb81c85b5a3785f8b9dff3f967b0cd2b99f066963e3",
+    "events_count": 120
+  }
+}

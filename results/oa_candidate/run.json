@@ -1,0 +1,7 @@
+{
+  "base": "Qwen/Qwen3.5-2B",
+  "seed": 42,
+  "revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+  "purpose": "OA draft inference only",
+  "prompt_schema": "office_v1"
+}

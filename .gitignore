@@ -227,3 +227,12 @@ results/service_prov_ledger.*
 
 REPORT.docx
 spacesheep_space/.spacesheep.json
+
+*.safetensors
+*.db
+*.sqlite*
+results/pa_prov_ledger.jsonl
+spacesheep_v1_3/.spacesheep.json
+cpu_preview_outputs/
+live_outputs/
+soe_run_*/
